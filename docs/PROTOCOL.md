@@ -1,0 +1,22 @@
+# CheckIT v1 • Local protocol
+
+One C++ controller owns a private SQLite store. Requests are same-origin on loopback.
+GET /api/health returns {"ok":true,"imports":false}. GET /api/runs returns a JSON array of runs (latest first). GET /api/runs/:id returns one. POST /api/runs/:id/cancel requests cancellation. All writes require X-CheckIT: 1. Errors return {"error":"message"}.
+POST /api/runs accepts JSON {"project":"Atlas","kind":"api","scenario":"regression"} or scenario "control" to compare baseline with itself. Kind is "api" or "web". Optional "manifest" replaces the default test plan. GET /api/manifests/api and /api/manifests/web return the defaults.
+Static builds read reports/runs.json with the same run array and all evidence inline.
+
+Run format (illustrative shape, durations in milliseconds):
+
+```json
+{
+ "id":1,"project":"Atlas","kind":"api","scenario":"regression","createdAt":"2026-01-01T12:00:00Z",
+ "status":"FAIL","durationMs":200,"error":"",
+ "stages":[{"name":"Functional","status":"PASS","durationMs":10,"message":"2 requests"}],
+ "checks":[{"name":"List","category":"api","status":"FAIL","blocking":true,"message":"Expected id","baseline":{"id":1},"candidate":{}}],
+ "metrics":{"baseline":{"count":50,"errors":0,"p50":1,"p95":2,"p99":null,"samples":[1,2]},"candidate":{}}
+}
+```
+
+Run statuses QUEUED, RUNNING, PASS, FAIL, ERROR, INCONCLUSIVE, CANCELLED. Stages can also be SKIPPED. Check categories api, contract, performance, browser, accessibility, visual. Visual baseline and candidate are PNG data URLs. Metrics optional. Status reflects observed checks, with required missing evidence preventing PASS.
+
+The controller runs `node runners/run.mjs <request-file>` at the project root. Stdout is NDJSON. Emit {"stage":{...}} on each stage start and completion (same name), then {"result":{"checks":[...],"metrics":{...}}} once. A nonzero exit or incomplete protocol is an execution error. Built-in manifests live in examples/api-baseline/checkit.json and examples/web-baseline/checkit.json.
