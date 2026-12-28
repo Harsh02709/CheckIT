@@ -2,13 +2,13 @@
 
 Compare a working release with a proposed change. CheckIT runs both versions against one test plan and shows the evidence behind a release decision.
 
-[**Download CheckIT for Linux x86-64**](docs/DOWNLOAD.md) · [Source ZIP](https://github.com/Harsh02709/CheckIT/archive/refs/heads/main.zip) · [View live demo](https://harsh02709.github.io/CheckIT/) · [Recorded comparisons](reports/runs.json) · [Build status](https://github.com/Harsh02709/CheckIT/actions)
+[**Download CheckIT for Linux x86-64**](https://harsh02709.github.io/CheckIT/downloads/CheckIT-linux-x86_64.tar.gz) · [Checksum](https://harsh02709.github.io/CheckIT/downloads/CheckIT-linux-x86_64.tar.gz.sha256) · [Installation](docs/DOWNLOAD.md) · [Source ZIP](https://github.com/Harsh02709/CheckIT/archive/refs/heads/main.zip) · [View live demo](https://harsh02709.github.io/CheckIT/) · [Recorded comparisons](reports/runs.json) · [Build status](https://github.com/Harsh02709/CheckIT/actions)
 
 ![CheckIT dashboard showing four recorded release comparisons](reports/dashboard.png)
 
 ## Run locally
 
-For the prebuilt app, follow the [download and startup instructions](docs/DOWNLOAD.md). Choose a successful [Linux package build](https://github.com/Harsh02709/CheckIT/actions/workflows/linux.yml) and download its artifact. Extract the package, verify the checksum, and run `./checkit`. Node.js is required. Website tests also need Chromium.
+For the prebuilt app, download the package and checksum above. Follow the [startup instructions](docs/DOWNLOAD.md) to verify the archive, extract it and run `./checkit`. Node.js is required. Website tests also need Chromium.
 
 To build from source, extract the source ZIP and open its root directory, or clone the repository.
 

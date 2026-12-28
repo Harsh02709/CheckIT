@@ -20,7 +20,7 @@ For prebuilt binaries see [Linux package](DOWNLOAD.md).
 
 ## Public static site
 
-[The GitHub Pages demo](https://harsh02709.github.io/CheckIT/) opens a landing page with a real workspace screenshot. Choose **View live demo** to explore saved reports. Static builds load relative assets and hash routes under `/CheckIT/`. The production API, source files, uploads and databases are outside the deployment directory.
+[The GitHub Pages demo](https://harsh02709.github.io/CheckIT/) opens a landing page with a real workspace screenshot. Choose **View live demo** to explore saved reports. Static builds load relative assets and hash routes under `/CheckIT/`. The trusted main workflow adds a verified Linux archive and checksum under `downloads/` after the smoke tests. The site serves the archive only as a file. No backend runs on Pages. Uploaded projects and local databases are never published.
 
 ```sh
 npm ci --prefix apps/web
@@ -30,4 +30,4 @@ python3 -m http.server 3012 --bind 127.0.0.1 --directory build/pages
 
 Visit the `/CheckIT/` path on the temporary server. The public directory is `build/pages/CheckIT`. A normal frontend build writes to `apps/web/dist` and connects to the controller.
 
-In GitHub repository settings, select **Pages → Source → GitHub Actions**. The [workflow](../.github/workflows/checkit.yml) checks the build and tests on pull requests. A push or manual run on main also tests trusted Docker imports and makes the static artifact eligible for deployment. Only the deployment job receives Pages write and OIDC permissions. It deploys the existing static artifact using the official GitHub Pages action. Verify the deployment step ran, open the site and check an example report. A successful build alone does not confirm publication.
+In GitHub repository settings, select **Pages → Source → GitHub Actions**. The [workflow](../.github/workflows/checkit.yml) checks the build and tests on pull requests. A push or manual run on main also tests trusted Docker imports, launches an extracted Linux package and makes the static artifact eligible for deployment. Only the deployment job receives Pages write and OIDC permissions. It deploys the existing static artifact using the official GitHub Pages action. Verify the deployment step ran, open the site and check an example report. A successful build alone does not confirm publication.

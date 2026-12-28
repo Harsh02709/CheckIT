@@ -4,9 +4,7 @@ The prebuilt package contains the C++ controller, dashboard, validation runners,
 
 ## Download and start
 
-1. Sign in to GitHub and open [Linux package](https://github.com/Harsh02709/CheckIT/actions/workflows/linux.yml).
-2. Open a successful run for the main revision you want. Check the [validation workflow](https://github.com/Harsh02709/CheckIT/actions/workflows/checkit.yml) for that same revision. Download **CheckIT-linux-x86_64** in the Artifacts section.
-3. Unzip the download into an empty, private directory. Run these commands there.
+Download the [Linux application](https://harsh02709.github.io/CheckIT/downloads/CheckIT-linux-x86_64.tar.gz) and its [SHA-256 checksum](https://harsh02709.github.io/CheckIT/downloads/CheckIT-linux-x86_64.tar.gz.sha256) to an empty, private directory. Verify the checksum before extracting.
 
 ```sh
 sha256sum -c CheckIT-linux-x86_64.tar.gz.sha256
@@ -17,7 +15,7 @@ cd CheckIT
 
 Open **http://127.0.0.1:3000**. Choose **New comparison** and try the HTTP API control followed by the regression example. Press Ctrl+C to stop the server. Run `./checkit serve --port 3001` to use another port. Keep the service private and on loopback.
 
-The checksum detects transfer errors. Always obtain both files from a trusted workflow. The extracted `REVISION` contains the source commit. GitHub expires workflow artifacts. If the download is unavailable, follow the [source installation guide](https://github.com/Harsh02709/CheckIT#run-locally).
+The checksum detects transfer errors. Always obtain both files from a trusted workflow. The extracted `REVISION` contains the source commit. For a specific revision, sign in to GitHub and download **CheckIT-linux-x86_64** from a successful [CheckIT workflow](https://github.com/Harsh02709/CheckIT/actions/workflows/checkit.yml) on main. Unzip the artifact to get the same two files. If that artifact has expired, follow the [source installation guide](https://github.com/Harsh02709/CheckIT#run-locally).
 
 ## Browser checks
 
