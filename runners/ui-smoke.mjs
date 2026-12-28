@@ -1,0 +1,84 @@
+// Exercise both builds from the repository root. Use disposable state for writes.
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { once } from 'node:events';
+import { setTimeout as wait } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+
+const capture = process.argv.includes('--capture');
+const live = process.argv.includes('--live');
+const port = live ? 3011 : 3012;
+const url = 'http://127.0.0.1:' + port + (live ? '/' : '/CheckIT/');
+const state = await mkdtemp('build/test-');
+const server = live
+  ? spawn('./build/checkit', ['serve', '--port', String(port), '--state', state])
+  : spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', 'build/pages']);
+server.stderr.pipe(process.stderr);
+let browser;
+try {
+  for(let i=0; i<60; ++i){
+    if(server.exitCode!==null) throw Error('Could not launch test server');
+    if(await fetch(url).then(r=>r.ok).catch(()=>false)) break;
+    await wait(100);
+  }
+  const executablePath = existsSync(chromium.executablePath()) ? undefined : '/usr/bin/chromium';
+  browser = await chromium.launch({executablePath});
+  const page = await browser.newPage({viewport: {width:1440,height:960}, timezoneId:'UTC', locale:'en-US'});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('response',r=>{if (r.status()>=400)errors.push(r.url());});
+  if(!live) page.on('request',r=>{
+    if(r.method()!=='GET'||r.url().includes('/api/'))errors.push(r.url());
+  });
+  const link=name=>page.getByRole('link',{name,exact:true}).first();
+  const button=name=>page.getByRole('button',{name,exact:true}).first();
+  await page.goto(url+(capture?'#/overview':''));
+  if(live){
+    await link('New comparison').click();
+    await page.getByLabel('Project name').fill('Shop test');
+    await button('Configure tests').click();
+    await button('Save project').click();
+    await page.getByText('Saved locally').waitFor();
+    await button('Launch validation').click();
+    await page.locator('.page-title .FAIL').waitFor();
+    await link('API diff').click();
+    await page.locator('.fields code').first().waitFor();
+    await link('Performance').click();
+    await page.locator('.chart').waitFor();
+    await link('Report').click();
+    for(const format of ['HTML','JSON']){
+      const [download]=await Promise.all([page.waitForEvent('download'),button(format).click()]);
+      const output=await readFile(await download.path(),'utf8');
+      if(format==='JSON') assert.equal(JSON.parse(output).status,'FAIL');
+      else assert.match(output,/Shop test.*FAIL/);
+    }
+  } else {
+    if(!capture){
+      await link('View live demo').click();
+    }
+    await page.locator('.runs tbody tr').nth(3).waitFor();
+    await page.evaluate(()=>document.fonts.ready);
+    if(capture)await page.screenshot({path:'reports/dashboard.png'});
+    assert.equal(await page.locator('input[type=file]').count(),0);
+    await page.locator('.project').filter({hasText:'Website'}).first().click();
+    await link('Screenshots').click();
+    const imgs=page.locator('.evidence img');
+    await imgs.nth(3).waitFor();
+    assert.equal(await imgs.evaluateAll(images=>images.every(i=>i.naturalWidth>0)),true);
+    await page.setViewportSize({width:390,height:844});
+    await page.screenshot({path:'build/mobile.png'});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.goto(url+'#/new');
+    await page.getByText('Appearance',{exact:true}).waitFor();
+    assert.equal(await page.locator('input[type=file],form').count(),0);
+  }
+  assert.deepEqual(errors,[]);
+  console.log(live?'Local wizard, comparison and exports passed.':'Read-only Pages, responsive layout and PNG evidence passed.');
+} finally {
+  server.kill();
+  if(server.exitCode===null&&server.signalCode===null) await once(server,'exit');
+  await browser?.close();
+  await rm(state,{recursive:true,force:true});
+}
