@@ -1,0 +1,97 @@
+import { createServer, get } from 'node:http';
+import { once } from 'node:events';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { setTimeout as wait } from 'node:timers/promises';
+import { inventory as baseline } from '../examples/api-baseline/server.mjs';
+import { inventory as candidate } from '../examples/api-candidate/server.mjs';
+
+export function validateOrigins(urls) {
+  if (!Array.isArray(urls) || urls.length !== 2 ||
+      !urls.every(url => typeof url === 'string' && /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(url)
+        && Number(url.split(':').at(-1)) <= 65535)) {
+    throw new Error('Expected two controller-issued loopback origins');
+  }
+}
+
+export async function ingest({kind, scenario, urls}) {
+  if (!['api', 'web'].includes(kind)) throw new Error('Unknown project kind');
+  if (['zip', 'github'].includes(scenario)) {
+    if (kind !== 'api') throw new Error('Website imports need a sandboxed browser');
+    validateOrigins(urls);
+    return { urls, description: 'Using two controller-prepared API origins' };
+  }
+  if (!['control', 'regression'].includes(scenario) || urls !== undefined) {
+    throw new Error('Invalid built-in scenario');
+  }
+  const sides = ['baseline', scenario === 'control' ? 'baseline' : 'candidate'];
+  const sources = await Promise.all(sides.map(async side => {
+    const file = kind === 'api' ? 'server.mjs' : 'index.html';
+    const source = await readFile(new URL(`../examples/${kind}-${side}/${file}`, import.meta.url));
+    const digest = createHash('sha256').update(source).digest('hex');
+    const handler = kind === 'api' ? (side === 'baseline' ? baseline : candidate) :
+      (req, res) => {
+        if (req.url !== '/') return res.writeHead(404).end();
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(source);
+      };
+    return { digest, handler };
+  }));
+  return { sources, description: 'Bundled SHA-256 • ' + sources.map(s => s.digest).join(' / ') };
+}
+
+export async function prepare({ urls, sources }, servers) {
+  if (urls) return urls;
+  const origins = [];
+  for (const source of sources) {
+    const server = createServer(source.handler);
+    servers.push(server);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    origins.push('http://127.0.0.1:' + server.address().port);
+  }
+  return origins;
+}
+
+// One socket per sample, no redirect handling, proxy credentials, or decompression.
+export function request(origin, path, timeoutMs) {
+  const target = new URL(path, origin);
+  if (target.origin !== origin || target.username || target.password) {
+    throw new Error('Requested path leaves test origin');
+  }
+  return new Promise((resolve, reject) => {
+    const req = get(target, {
+      agent: false, signal: AbortSignal.timeout(timeoutMs), maxHeaderSize: 16384,
+    }, res => {
+      const chunks = [];
+      let bytes = 0;
+      res.on('error', reject);
+      res.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes > 32768) {
+          res.destroy(new Error('Response exceeds 32 KiB'));
+        } else {
+          chunks.push(chunk);
+        }
+      });
+      res.on('end', () => resolve({
+        status: res.statusCode, contentType: res.headers['content-type'] ?? '',
+        text: Buffer.concat(chunks).toString('utf8'),
+      }));
+    });
+    req.on('error', reject);
+  });
+}
+
+export async function ready(origin, plan) {
+  const deadline = performance.now() + 5000;
+  while (performance.now() < deadline) {
+    try {
+      const response = await request(origin, plan.readyPath, 1000);
+      if (response.status >= 200 && response.status < 300) return;
+    } catch (err) {
+      if (!['ECONNREFUSED', 'ECONNRESET', 'ABORT_ERR'].includes(err.code)) throw err;
+    }
+    await wait(125);
+  }
+  throw new Error('Application did not return 2xx before the readiness deadline');
+}

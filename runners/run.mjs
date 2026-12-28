@@ -1,0 +1,111 @@
+import { readFile } from 'node:fs/promises';
+import { validatePlan } from './plan.mjs';
+import { ingest, prepare, ready } from './transport.mjs';
+import { functional, contracts } from './api.mjs';
+import { measure, budget } from './performance.mjs';
+
+const emit = event => process.stdout.write(JSON.stringify(event) + '\n');
+const summarizeError = error => String(error.message ?? 'Runner failed')
+  .split('\n')[0].replace(/[\x00-\x1f]/g, ' ').slice(0, 240);
+
+async function stage(name, action) {
+  const start = performance.now();
+  const log = (status, message) => emit({
+    stage: { name, status, durationMs: Math.round(performance.now() - start), message },
+  });
+  log('RUNNING', 'Started ' + name.toLowerCase());
+  try {
+    if (!action) {
+      log('SKIPPED', 'Not applicable to this plan');
+      return;
+    }
+    const { value, message, checks } = await action();
+    if (checks) {
+      const fails = checks.filter(c => c.status === 'FAIL');
+      const inconclusive = checks.filter(c => c.status === 'INCONCLUSIVE');
+      const status = fails.length ? 'FAIL' : inconclusive.length ? 'INCONCLUSIVE' : 'PASS';
+      log(status, `${checks.length} check(s) · ${fails.length} failed · ${inconclusive.length} inconclusive`);
+      return checks;
+    }
+    log('PASS', message);
+    return value;
+  } catch (error) {
+    log('ERROR', summarizeError(error));
+    throw error;
+  }
+}
+
+async function run(servers) {
+  const { job, inputs } = await stage('Ingestion', async () => {
+    const job = JSON.parse(await readFile(process.argv[2], 'utf8'));
+    const inputs = await ingest(job);
+    return { value: { job, inputs }, message: inputs.description };
+  });
+  const plan = await stage('Configuration', async () => {
+    const path = new URL(`../examples/${job.kind}-baseline/checkit.json`, import.meta.url);
+    const config = Object.hasOwn(job, 'manifest') ? job.manifest : JSON.parse(await readFile(path));
+    return { value: validatePlan(config, job.kind), message: 'Validated CheckIT manifest v1' };
+  });
+  const origins = await stage('Preparation', async () => ({
+    value: await prepare(inputs, servers),
+    message: inputs.urls ? 'Connected to isolated services' : 'Prepared two dependency-free loopback servers',
+  }));
+  await stage('Readiness', async () => {
+    await Promise.all(origins.map(origin => ready(origin, plan)));
+    return { message: 'Both versions returned 2xx' };
+  });
+
+  const checks = [];
+  const add = async (name, action) => {
+    const result = await stage(name, action && (async () => ({ checks: await action() })));
+    if (result) checks.push(...result);
+  };
+
+  const api = plan.kind === 'api';
+  await add('Functional', api && (() => functional(plan, origins)));
+  const hasContract = api && (plan.openapi || plan.tests.some(t => t.required || t.optional));
+  await add('Contract', hasContract && (() => contracts(plan, checks)));
+
+  let browser, views;
+  await add('Browser', !api && (async () => {
+    browser = await import('./browser.mjs');
+    views = await browser.journeys(plan, origins);
+    return views.map(view => browser.behavior(view, plan.journey.name));
+  }));
+  await add('Accessibility', !api && (() => views.map(browser.accessibility)));
+  await add('Visual', !api && (() => views.map(view => browser.visual(view, plan.maxChangedPercent))));
+
+  let metrics;
+  await add('Performance', async () => {
+    metrics = await measure(plan, origins);
+    return [budget(metrics, plan.performance)];
+  });
+  const result = await stage('Evidence', async () => {
+    if (!checks.length || checks.some(c => !c.baseline || !c.candidate)) {
+      throw new Error('Missing comparison evidence');
+    }
+    const value = { checks, metrics };
+    const bytes = Buffer.byteLength(JSON.stringify(value));
+    if (bytes > 7500000) throw new Error('Evidence exceeds report budget');
+    return { value, message: `${checks.length} checks · ${bytes} bytes inline evidence` };
+  });
+  emit({ result });
+}
+
+const servers = [];
+const deadline = setTimeout(() => {
+  console.error('Runner exceeded 85 seconds');
+  process.exit(1);
+}, 85000);
+try {
+  await run(servers);
+} catch (error) {
+  console.error(summarizeError(error));
+  process.exitCode = 1;
+} finally {
+  clearTimeout(deadline);
+  for (const server of servers) {
+    server.close();
+    server.closeAllConnections();
+  }
+}

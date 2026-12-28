@@ -1,0 +1,143 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CheckIT validation plan v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "kind", "readyPath", "performance"],
+  "properties": {
+    "version": { "const": 1 },
+    "kind": { "enum": ["api", "web"] },
+    "readyPath": { "$ref": "#/definitions/path" },
+    "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 3000 },
+    "performance": {
+      "type": "object",
+      "required": ["path", "count", "rps", "maxP95IncreaseMs"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "$ref": "#/definitions/path" },
+        "count": { "type": "integer", "minimum": 1, "maximum": 120 },
+        "rps": { "type": "integer", "minimum": 1, "maximum": 20 },
+        "maxP95IncreaseMs": { "type": "number", "minimum": 0, "maximum": 3000 },
+        "maxErrorPercent": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "tests": {
+      "type": "array", "minItems": 1, "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "path", "status"],
+        "properties": {
+          "name": { "$ref": "#/definitions/name" },
+          "path": { "$ref": "#/definitions/path" },
+          "status": { "type": "integer", "minimum": 200, "maximum": 599 },
+          "fields": { "type": "object", "propertyNames": { "$ref": "#/definitions/key" }, "minProperties": 1, "maxProperties": 20 },
+          "body": {},
+          "required": { "$ref": "#/definitions/fieldTypes" },
+          "optional": { "$ref": "#/definitions/fieldTypes" }
+        }
+      }
+    },
+    "openapi": {
+      "type": "object", "required": ["openapi", "info", "paths"], "additionalProperties": false,
+      "properties": {
+        "openapi": { "enum": ["3.1.0", "3.1.1"] },
+        "info": {
+          "type": "object", "required": ["title", "version"],
+          "properties": { "title": { "type": "string" }, "version": { "type": "string" } }
+        },
+        "paths": {
+          "type": "object", "minProperties": 1, "maxProperties": 10,
+          "propertyNames": { "$ref": "#/definitions/path" },
+          "additionalProperties": {
+            "type": "object", "required": ["get"], "additionalProperties": false,
+            "properties": {
+              "get": {
+                "type": "object", "required": ["responses"], "additionalProperties": false,
+                "properties": {
+                  "responses": {
+                    "type": "object", "minProperties": 1, "maxProperties": 10,
+                    "propertyNames": { "pattern": "^[2-5][0-9]{2}$" },
+                    "additionalProperties": {
+                      "type": "object", "required": ["description", "content"], "additionalProperties": false,
+                      "properties": {
+                        "description": { "type": "string" },
+                        "content": {
+                          "type": "object", "required": ["application/json"], "additionalProperties": false,
+                          "properties": {
+                            "application/json": {
+                              "type": "object", "required": ["schema"], "additionalProperties": false,
+                              "properties": { "schema": { "$ref": "#/definitions/shape" } }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "journey": {
+      "type": "object", "required": ["name", "path", "steps"], "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "path": { "$ref": "#/definitions/path" },
+        "steps": {
+          "type": "array", "minItems": 1, "maxItems": 8,
+          "items": {
+            "type": "object", "required": ["selector"], "additionalProperties": false,
+            "properties": {
+              "selector": { "type": "string", "pattern": "^[.#]?[a-zA-Z][a-zA-Z0-9_-]{0,60}$" },
+              "click": { "const": true },
+              "text": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "fill": { "type": "string", "maxLength": 200 }
+            },
+            "oneOf": [{ "required": ["click"] }, { "required": ["text"] }, { "required": ["fill"] }]
+          }
+        }
+      }
+    },
+    "viewports": {
+      "type": "array", "minItems": 1, "maxItems": 3, "uniqueItems": true,
+      "items": {
+        "type": "object", "required": ["width", "height"], "additionalProperties": false,
+        "properties": {
+          "width": { "type": "integer", "minimum": 320, "maximum": 1600 },
+          "height": { "type": "integer", "minimum": 300, "maximum": 1000 }
+        }
+      }
+    },
+    "maxChangedPercent": { "type": "number", "minimum": 0, "maximum": 100 }
+  },
+  "if": { "properties": { "kind": { "const": "api" } } },
+  "then": { "required": ["tests"], "properties": { "journey": false, "viewports": false, "maxChangedPercent": false } },
+  "else": { "required": ["journey", "viewports", "maxChangedPercent"], "properties": { "tests": false, "openapi": false } },
+  "definitions": {
+    "path": { "type": "string", "pattern": "^/(?!/)[a-zA-Z0-9_./~?&=%+-]{0,199}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "key": { "type": "string", "pattern": "^[a-zA-Z0-9_.-]{1,80}$" },
+    "typeName": { "enum": ["string", "integer", "number", "boolean", "array", "object", "null"] },
+    "fieldTypes": {
+      "type": "object", "minProperties": 1, "maxProperties": 20,
+      "propertyNames": { "$ref": "#/definitions/key" },
+      "additionalProperties": { "$ref": "#/definitions/typeName" }
+    },
+    "shape": {
+      "type": "object", "required": ["type"], "additionalProperties": false,
+      "properties": {
+        "type": { "$ref": "#/definitions/typeName" },
+        "required": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/key" } },
+        "properties": {
+          "type": "object", "propertyNames": { "$ref": "#/definitions/key" },
+          "additionalProperties": { "$ref": "#/definitions/shape" }
+        },
+        "items": { "$ref": "#/definitions/shape" },
+        "additionalProperties": { "type": "boolean" }
+      }
+    }
+  }
+}
