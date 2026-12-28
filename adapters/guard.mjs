@@ -17,5 +17,7 @@ if (!(quota > 0 && period > 0 && quota / period <= 0.5 &&
 }
 
 if (process.argv[1] === 'serve') {
+  // Modules may check process.argv[1] to distinguish startup from a library import.
+  process.argv[1] = '/app/server.mjs';
   await import('file:///app/server.mjs');
 }

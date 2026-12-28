@@ -42,7 +42,11 @@ def smoke(binary):
             if stages.get(name) != "PASS":
                 raise RuntimeError(f"Import stage {name} failed: {stages}")
         if run["status"] != "FAIL" or not any(
-            c["status"] == "FAIL" and c["category"] == "api" for c in run["checks"]
+            c["status"] == "FAIL" and c["category"] == "api"
+            and c["baseline"].get("status") == c["candidate"].get("status") == 200
+            and c["baseline"].get("body", {}).get("id") == 42
+            and c["candidate"].get("body", {}).get("id") == "42"
+            for c in run["checks"]
         ):
             raise RuntimeError("Missing API regression evidence")
         print("Imported two ZIPs, started isolated APIs and detected the regression.")
