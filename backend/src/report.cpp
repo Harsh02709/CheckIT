@@ -58,6 +58,15 @@ void validate(const Json &req, bool imports) {
     if (!req.contains("manifest"))
       throw Problem(400, "A test manifest is required");
     if (scenario == "github") {
+      for (auto key : {"baselineRoot", "candidateRoot"}) {
+        if (!req.contains(key))
+          continue;
+        auto root = field(key, 120);
+        if (root.front() == '/' || root.find("..") != std::string::npos ||
+            root.find('\\') != std::string::npos)
+          throw Problem(400, "Expected a relative project directory");
+        allowed.insert(key);
+      }
       for (auto key : {"repository", "baselineRef", "candidateRef"}) {
         field(key, 200);
         allowed.insert(key);

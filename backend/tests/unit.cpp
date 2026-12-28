@@ -30,6 +30,16 @@ void inputs() {
   req["scenario"] = "github";
   rejects([&] { validate(req, false); });
   rejects([&] { validate(req, true); });
+  req.update({{"manifest", Json::object()},
+              {"repository", "team/project"},
+              {"baselineRef", "main"},
+              {"candidateRef", "release"},
+              {"candidateRoot", "services/api"}});
+  validate(req, true);
+  for (auto invalid : {"/app", "../root", "sub/../../outer", "a\\b", ""}) {
+    req["candidateRoot"] = invalid;
+    rejects([&] { validate(req, true); });
+  }
 }
 void scorecard() {
   Json job = Json::parse(R"({

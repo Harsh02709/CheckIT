@@ -82,7 +82,9 @@ export default function Wizard({ health, refresh }) {
       const perf=values.manifest.performance
       if (perf && perf.count>perf.rps*6) throw Error('Performance workload exceeds six seconds per version.')
       let payload=values
-      if(scenario==='github') Object.assign(values,source)
+      if(scenario==='github') {
+        for(const [key,value] of Object.entries(source)) if(value) values[key]=value
+      }
       if(scenario==='zip') {
         payload=new FormData()
         payload.set('request',JSON.stringify(values))
@@ -123,8 +125,15 @@ export default function Wizard({ health, refresh }) {
         {custom && <p>Provide a Node.js server.mjs listening on 0.0.0.0:3000 with built-in modules only. <a href={guide}>See requirements ↗</a></p>}
         {scenario==='github' && <>
           {['repository','baselineRef','candidateRef'].map((key,i)=><label key={key}>{['GitHub repository','Baseline ref','Candidate ref'][i]}<input required placeholder={['owner/repo','main','feature'][i]} value={source[key]||''} onChange={e=>set(key,e.target.value.trim())}/></label>)}
+          <div className="pair">
+            {['baselineRoot','candidateRoot'].map((key,i)=>
+              <label key={key}>{i===0?'Baseline':'Candidate'} directory (optional)
+                <input maxLength={120} placeholder="Repository root" value={source[key]||''} onChange={e=>set(key,e.target.value.trim())}/>
+              </label>)}
+          </div>
+          <p>Choose the folder containing server.mjs. Leave both blank to test the root. Use full commit IDs to pin reviewed versions.</p>
         </>}
-        {scenario==='zip' && <div className="pair">
+        {scenario==='zip'  && <div className="pair">
           {['baseline','candidate'].map(key=><label key={key}>{key} ZIP<input type="file" required accept=".zip" onChange={e=>set(key,e.target.files[0])}/></label>)}
         </div>}
       </> : <>

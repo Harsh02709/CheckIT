@@ -31,11 +31,12 @@ jobs:
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: build/pages/CheckIT
-      - name: Compare reviewed ZIP fixtures under Docker limits
+      - name: Compare reviewed ZIP fixtures and pinned GitHub snapshots under Docker limits
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           docker pull node@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
           python3 adapters/tests/docker_smoke.py
+          python3 adapters/tests/docker_smoke.py --github
 
   pages:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
