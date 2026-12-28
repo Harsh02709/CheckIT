@@ -38,7 +38,7 @@ def smoke(binary):
             raise RuntimeError(f"Expected a real regression: {comparison.stderr} {comparison.stdout}")
         run = json.loads(comparison.stdout)
         stages = {stage["name"]: stage["status"] for stage in run["stages"]}
-        for name in ("Source intake", "Archive extraction", "Isolated startup"):
+        for name in ("Import configuration", "Source intake", "Archive extraction", "Isolated startup"):
             if stages.get(name) != "PASS":
                 raise RuntimeError(f"Import stage {name} failed: {stages}")
         if run["status"] != "FAIL" or not any(
