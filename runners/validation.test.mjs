@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { PNG } from 'pngjs';
-import { validatePlan } from './plan.mjs';
+import { checkDepth, validatePlan } from './plan.mjs';
 import { ingest, prepare, request, ready, validateOrigins, jobCredential } from './transport.mjs';
 import { comparison, contracts, functional } from './api.mjs';
 import { budget, measure, summarize } from './performance.mjs';
@@ -173,4 +173,13 @@ test('a reflected bearer is not recorded in a report', async t => {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const bearer = jobCredential({ authentication: 'job-bearer' }, false);
   await assert.rejects(request(origin, '/', 1200, bearer), /Evidence discarded/);
+});
+
+test('rejects lossy JSON IDs and numeric overflow in plans and API observations', () => {
+  assert.throws(() => checkDepth(JSON.parse('{"id":9007199254740993}')), /Unsafe JSON/);
+  assert.throws(() => checkDepth(JSON.parse('{"count":1e500}')), /Unsafe JSON/);
+  assert.doesNotThrow(() => checkDepth({ id: '9007199254740993' }));
+  const plan = structuredClone(api);
+  plan.tests[0].fields.id = Number.MAX_SAFE_INTEGER + 1;
+  assert.throws(() => validatePlan(plan, 'api'), /Unsafe JSON/);
 });

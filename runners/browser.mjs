@@ -116,7 +116,8 @@ export class BrowserSession {
         visit(this.browser, origin, plan, viewport, join(this.temp, index + '.zip'))));
       this.views.push({ title, sides });
     }
-    return this.views.map(({ title, sides }) => ({
+    return this.views.map(({ title, sides }, index) => ({
+      index,
       ...comparison('browser', plan.journey.name + ' · ' + title, sides.map(s => s.behavior)),
       traces: { baseline: sides[0].trace, candidate: sides[1].trace },
     }));
@@ -124,16 +125,16 @@ export class BrowserSession {
 
   async accessibility() {
     const findings = [];
-    for (const { title, sides } of this.views) {
+    for (const [index, { title, sides }] of this.views.entries()) {
       const results = await Promise.all(sides.map(audit));
-      findings.push(comparison('accessibility', 'WCAG checks · ' + title, results));
+      findings.push({ index, ...comparison('accessibility', 'WCAG checks · ' + title, results) });
       await Promise.all(sides.map(s => s.page.context().close()));
     }
     return findings;
   }
 
   visual(threshold) {
-    return this.views.map(view => visual(view, threshold));
+    return this.views.map((view, index) => ({ index, ...visual(view, threshold) }));
   }
 
   async close() {

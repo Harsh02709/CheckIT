@@ -57,9 +57,9 @@ async function inspect(origin, test, timeout, bearer) {
 
 export async function functional(plan, origins, bearer) {
   const checks = [];
-  for (const test of plan.tests) {
+  for (const [index, test] of plan.tests.entries()) {
     const sides = await Promise.all(origins.map(origin => inspect(origin, test, plan.timeoutMs ?? 1500, bearer)));
-    checks.push(comparison('api', test.name, sides));
+    checks.push({ index, ...comparison('api', test.name, sides) });
   }
   return checks;
 }
@@ -108,7 +108,7 @@ export function contracts(plan, checks) {
       }
       return { types, openapi: Boolean(response), errors: errors.slice(0, 10) };
     });
-    results.push(comparison('contract', test.name + ' · schema', sides));
+    results.push({ index, ...comparison('contract', test.name + ' · schema', sides) });
   });
   return results;
 }

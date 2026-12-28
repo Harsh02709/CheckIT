@@ -43,10 +43,10 @@ void inputs() {
 }
 void scorecard() {
   Json job = Json::parse(R"({
-    "kind":"api","manifest":{"tests":[{}],"performance":{"count":20}},
+    "kind":"api","manifest":{"tests":[{"status":200}],"performance":{"count":20,"maxP95IncreaseMs":80}},
     "stages":[], "checks":[
-      {"name":"Test","category":"api","status":"PASS","message":"ok","blocking":true,"baseline":{},"candidate":{}},
-      {"name":"Load","category":"performance","status":"PASS","message":"ok","blocking":true,"baseline":{},"candidate":{}}]
+      {"index":0,"name":"Test","category":"api","status":"PASS","message":"ok","blocking":true,"baseline":{},"candidate":{}},
+      {"index":0,"name":"Load","category":"performance","status":"PASS","message":"ok","blocking":true,"baseline":{},"candidate":{}}]
   })");
   for (auto s : {"Ingestion", "Configuration", "Preparation", "Readiness",
                  "Functional", "Performance", "Evidence"})
@@ -56,8 +56,27 @@ void scorecard() {
                             {"errors", 0},
                             {"samples", std::vector<int>(20, 1)},
                             {"p95", 1}};
+  for (auto side : {"baseline", "candidate"}) {
+    job["checks"][0][side] = {
+        {"status", 200}, {"body", Json::object()}, {"errors", Json::array()}};
+    job["checks"][1][side] = {{"count", 20}, {"errors", 0}, {"p95", 1}};
+  }
   expect(decision(job) == "PASS", "Complete evidence");
   auto broken = job;
+  broken["manifest"]["tests"].push_back(Json{{"status", 200}});
+  broken["checks"].push_back(job.at("checks")[0]);
+  rejects([&] { decision(broken); });
+  broken = job;
+  broken["metrics"]["candidate"]["samples"] = std::vector<int>(20, 500);
+  rejects([&] { decision(broken); });
+  broken = job;
+  broken["metrics"]["candidate"]["errors"] = 20;
+  broken["checks"][1]["candidate"]["errors"] = 20;
+  rejects([&] { decision(broken); });
+  broken = job;
+  broken["checks"][0]["candidate"].erase("body");
+  rejects([&] { decision(broken); });
+  broken = job;
   broken["scenario"] = "zip";
   rejects([&] { decision(broken); });
   broken = job;
@@ -82,6 +101,7 @@ void scorecard() {
   broken["metrics"]["baseline"]["samples"] = Json::array();
   expect(decision(broken) == "INCONCLUSIVE", "Incomplete metrics");
   broken = job;
+  broken["checks"][0]["candidate"]["errors"].push_back("wrong type");
   broken["checks"][0]["status"] = "FAIL";
   expect(decision(broken) == "FAIL", "Functional regression");
   broken = job;

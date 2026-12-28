@@ -54,7 +54,7 @@ export function budget({ baseline, candidate }, config) {
   }
   const summary = ({ count, errors, p95 }) => ({ count, errors, p95 });
   return {
-    category: 'performance', name: 'Latency and reliability', status, blocking: true, message,
+    index: 0, category: 'performance', name: 'Latency and reliability', status, blocking: true, message,
     baseline: summary(baseline), candidate: summary(candidate),
   };
 }

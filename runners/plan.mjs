@@ -6,6 +6,10 @@ const validate = new Ajv({ ownProperties: true, strictRequired: false }).compile
 
 // Bound nesting before handing untrusted data to recursive schema checks.
 export function checkDepth(data, depth = 0) {
+  if (typeof data === 'number' && (!Number.isFinite(data) ||
+      (Number.isInteger(data) && !Number.isSafeInteger(data)))) {
+    throw new Error('Unsafe JSON number. Encode large identifiers as strings');
+  }
   if (depth > 24) throw new Error('JSON nesting exceeds 24 levels');
   if (data && typeof data === 'object') {
     for (const value of Object.values(data)) checkDepth(value, depth + 1);
