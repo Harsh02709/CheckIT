@@ -39,6 +39,16 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(commit, "a" * 40)
         self.assertEqual((self.destination / "src/config.json").read_text(), "{}")
 
+    def test_reject_mismatched_github_commit(self):
+        archive = pack([("project/server.mjs", "ok")], comment=b"a" * 40)
+        with self.assertRaisesRegex(ImportFailure, "requested commit"):
+            sources.extract(archive, self.destination, github=True, ref="b" * 40)
+
+    def test_implicit_directory_limit(self):
+        archive = pack([("server.mjs", "ok")] + [(f"{i}/a/b", "") for i in range(350)])
+        with self.assertRaisesRegex(ImportFailure, "total files"):
+            sources.extract(archive, self.destination)
+
     def test_malformed_inputs(self):
         link, dev = zipfile.ZipInfo("link"), zipfile.ZipInfo("device")
         link.external_attr = (stat.S_IFLNK | 0o777) << 16
@@ -107,6 +117,16 @@ class IsolationTest(unittest.TestCase):
         command.side_effect = ["linux 2 systemd true true", ImportFailure("missing")]
         with self.assertRaisesRegex(ImportFailure, "Missing trusted runtime"):
             sandbox.probe()
+
+    @patch("sandbox.command")
+    def test_created_container_needs_explicit_start(self, command):
+        command.side_effect = ["a" * 64, ImportFailure("start failed")]
+        with self.assertRaisesRegex(ImportFailure, "start failed"):
+            with sandbox.service(Path("/job"), Path("/job/app")):
+                self.fail("No endpoint should be issued after a failed start")
+        self.assertEqual(command.call_args_list[0].args[0], "create")
+        self.assertIn(sandbox.GUARD, command.call_args_list[0].args)
+        self.assertEqual(command.call_args_list[1], call("start", "a" * 64, timeout=15))
 
     @patch("sandbox.command")
     def test_labelled_cleanup(self, command):

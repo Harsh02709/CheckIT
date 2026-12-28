@@ -69,7 +69,8 @@ def run(path):
         roots = [root / "baseline", root / "candidate"]
         with stage("Archive extraction") as notes:
             for source, destination in zip(payloads, roots):
-                commit = extract(source, destination, github=request["scenario"] == "github")
+                commit = extract(source, destination, github=request["scenario"] == "github",
+                                 ref=request.get(destination.name + "Ref", ""))
                 notes.append(f"{destination.name} {commit or 'ZIP verified'}")
 
         with stage("Isolated startup") as notes:

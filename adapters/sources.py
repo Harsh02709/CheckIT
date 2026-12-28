@@ -90,7 +90,7 @@ def _entry(entry):
     return pieces
 
 
-def extract(payload, destination, github=False):
+def extract(payload, destination, github=False, ref=""):
     """Only create new files below a freshly allocated private directory."""
     if not 0 < len(payload) <= ARCHIVE_LIMIT:
         raise ImportFailure("Invalid archive size")
@@ -100,6 +100,12 @@ def extract(payload, destination, github=False):
             if not 1 <= len(infos) <= FILE_LIMIT:
                 raise ImportFailure("ZIP must contain between 1 and 1024 entries")
             entries = [(i, _entry(i)) for i in infos]
+            paths = set()
+            for _, parts in entries:
+                # Count implicitly created directories against the inode cap.
+                paths.update(tuple(parts[:n]) for n in range(1, len(parts) + 1))
+                if len(paths) > FILE_LIMIT:
+                    raise ImportFailure("ZIP exceeds 1024 total files and directories")
             if sum(i.file_size for i in infos) > UNPACKED_LIMIT:
                 raise ImportFailure("Extracted archive exceeds 16 MiB")
             commit = ""
@@ -107,6 +113,8 @@ def extract(payload, destination, github=False):
                 if not re.fullmatch(rb"[0-9a-f]{40}", archive.comment):
                     raise ImportFailure("GitHub archive has no commit identifier")
                 commit = archive.comment.decode("ascii")
+                if re.fullmatch("[0-9A-Fa-f]{40}", ref) and ref.lower() != commit:
+                    raise ImportFailure("Snapshot does not match the requested commit")
             # Accept either a project root or the single wrapper from codeload.
             strip = (all(len(parts) > 1 or i.is_dir() for i, parts in entries)
                      and len({p[0] for _, p in entries}) == 1)
