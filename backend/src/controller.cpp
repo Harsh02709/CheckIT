@@ -1,0 +1,247 @@
+#include "checkit.hpp"
+#include <ctime>
+#include <fstream>
+
+namespace checkit {
+namespace {
+std::string timestamp() {
+  auto now = time(nullptr);
+  std::tm tm{};
+  gmtime_r(&now, &tm);
+  char buf[32];
+  strftime(buf, sizeof buf, "%FT%TZ", &tm);
+  return buf;
+}
+auto elapsed(Clock::time_point start) {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() -
+                                                               start)
+      .count();
+}
+void write_file(const fs::path &dest, const std::string &data) {
+  std::ofstream stream;
+  stream.exceptions(std::ios::failbit | std::ios::badbit);
+  stream.open(dest, std::ios::binary);
+  stream.write(data.data(), data.size());
+  stream.close();
+}
+void adapter(const std::string &operation, const std::string &path = "") {
+  Command command{{"python3", "adapters/run.py", operation}, 18s, true};
+  if (!path.empty())
+    command.args.push_back(path);
+  supervise(command, false, [](auto &) {});
+}
+void cleanup(const fs::path &job) {
+  if (fs::exists(job / "import"))
+    adapter("--cleanup", (job / "request.json").string());
+  fs::remove_all(job);
+}
+} // namespace
+Controller::Controller(fs::path dir, bool enable_imports)
+    : state(fs::absolute(dir)), db(state) {
+  auto jobs = state / "jobs";
+  if (fs::is_symlink(jobs))
+    throw std::runtime_error("Unsafe job directory");
+  fs::create_directories(jobs);
+  for (auto &job : fs::directory_iterator(jobs)) {
+    const auto name = job.path().filename().string();
+    if (job.is_symlink() || !job.is_directory() ||
+        name.find_first_not_of("0123456789") != std::string::npos)
+      throw std::runtime_error("Unexpected entry in private jobs directory");
+    cleanup(job.path());
+  }
+  if (enable_imports) {
+    try {
+      adapter("--probe");
+      imports = true;
+      reason.clear();
+    } catch (const std::exception &e) {
+      reason = e.what();
+      log({{"event", "imports_disabled"}, {"reason", reason}});
+    }
+  }
+  worker = std::thread([this] { work(); });
+}
+Controller::~Controller() {
+  {
+    std::lock_guard lock(mutex);
+    stopping = true;
+    cancel_requested = true;
+  }
+  ready.notify_all();
+  worker.join();
+}
+Json Controller::health() const {
+  return {{"ok", true},   {"imports", imports}, {"importsReason", reason},
+          {"workers", 1}, {"queueLimit", 4},    {"retention", 20}};
+}
+Json Controller::get(Id n) {
+  std::lock_guard lock(mutex);
+  return db.get(n);
+}
+Json Controller::list() {
+  std::lock_guard lock(mutex);
+  return db.list();
+}
+Json Controller::wait(Id n) {
+  std::unique_lock lock(mutex);
+  ready.wait(lock, [&] {
+    return active != n &&
+           std::find(queue.begin(), queue.end(), n) == queue.end();
+  });
+  return db.get(n);
+}
+Json Controller::submit(Json req, const Upload &files) {
+  validate(req, imports);
+  if (!req.contains("manifest"))
+    req["manifest"] = defaults(req.at("kind"));
+  if (req.at("scenario") == "zip") {
+    if (files.baseline.empty() || files.candidate.empty())
+      throw Problem(400, "Both ZIP archives are required");
+    if (files.baseline.size() > max_upload ||
+        files.candidate.size() > max_upload)
+      throw Problem(413, "Each archive must be at most 5 MiB");
+  }
+  std::lock_guard lock(mutex);
+  if (queue.size() >= 4)
+    throw Problem(429, "Queue full. Retry later.");
+  if (fs::space(state).available < 128u * 1024 * 1024)
+    throw Problem(507, "Insufficient free space");
+  Json job = req;
+  job.update({{"createdAt", timestamp()},
+              {"status", "QUEUED"},
+              {"durationMs", 0},
+              {"error", ""},
+              {"checks", Json::array()},
+              {"stages", Json::array()}});
+  Id n = db.add(job);
+  auto dir = state / "jobs" / std::to_string(n);
+  try {
+    if (!fs::create_directory(dir))
+      throw std::runtime_error("Duplicate job directory");
+    req["id"] = n;
+    if (req.at("scenario") == "zip") {
+      write_file(dir / "baseline.zip", files.baseline);
+      write_file(dir / "candidate.zip", files.candidate);
+      req["baselinePath"] = (dir / "baseline.zip").string();
+      req["candidatePath"] = (dir / "candidate.zip").string();
+    }
+    write_file(dir / "request.json", req.dump());
+    queue.push_back(n);
+  } catch (...) {
+    interrupt(job, "ERROR", "Could not store job input");
+    db.save(job);
+    fs::remove_all(dir);
+    throw;
+  }
+  ready.notify_all();
+  return job;
+}
+Json Controller::cancel(Id n) {
+  std::lock_guard lock(mutex);
+  Json job = db.get(n);
+  if (n == active)
+    cancel_requested = true;
+  else if (std::erase(queue, n)) {
+    interrupt(job, "CANCELLED", "Cancelled before execution");
+    db.save(job);
+    fs::remove_all(state / "jobs" / std::to_string(n));
+    ready.notify_all();
+  }
+  return job;
+}
+void Controller::persist(const Json &job) {
+  std::lock_guard lock(mutex);
+  db.save(job);
+}
+void Controller::run(Json &job) {
+  auto start = Clock::now();
+  const Id n = job.at("id");
+  auto dir = state / "jobs" / std::to_string(n);
+  bool external = job.at("scenario") == "github" || job.at("scenario") == "zip";
+  auto path = (dir / "request.json").string();
+  Command command{{"node", "runners/run.mjs", path}};
+  if (external) {
+    write_file(dir / "import", "1");
+    command = {{"python3", "adapters/run.py", path}, 180s, true};
+  }
+  job["status"] = "RUNNING";
+  persist(job);
+  Json result;
+  auto update = [&](const std::string &line) {
+    Json event = parse(line, 8u * 1024 * 1024);
+    if (!result.is_null() || event.size() != 1)
+      throw std::runtime_error("Unexpected worker message");
+    if (event.contains("stage")) {
+      stage(job, event.at("stage"));
+      job["durationMs"] = elapsed(start);
+      log({{"id", n}, {"stage", event.at("stage")}});
+      persist(job);
+    } else if (event.contains("result") && event.at("result").is_object())
+      result = std::move(event.at("result"));
+    else
+      throw std::runtime_error("Unknown worker message");
+  };
+  try {
+    supervise(command, cancel_requested, update);
+    auto report_start = Clock::now();
+    if (!result.contains("checks") || !result.at("checks").is_array() ||
+        !result.contains("metrics"))
+      throw std::runtime_error("Worker did not provide a complete report");
+    job["checks"] = std::move(result.at("checks"));
+    job["metrics"] = std::move(result.at("metrics"));
+    job["status"] = decision(job);
+    stage(job,
+          {{"name", "Report"},
+           {"status", "PASS"},
+           {"durationMs", elapsed(report_start)},
+           {"message", "Evaluated " + std::to_string(job.at("checks").size()) +
+                           " checks"}});
+  } catch (const Json::exception &) {
+    interrupt(job, "ERROR", "Invalid worker evidence");
+  } catch (const std::exception &e) {
+    interrupt(job, "ERROR", e.what());
+  }
+  job["durationMs"] = elapsed(start);
+}
+void Controller::work() {
+  while (true) {
+    std::unique_lock lock(mutex);
+    ready.wait(lock, [&] { return stopping || !queue.empty(); });
+    if (stopping)
+      return;
+    active = queue.front();
+    queue.pop_front();
+    cancel_requested = false;
+    auto job = db.get(active);
+    lock.unlock();
+    try {
+      run(job);
+    } catch (const std::exception &e) {
+      interrupt(job, "ERROR", e.what());
+    }
+    bool cleaned = true;
+    try {
+      cleanup(state / "jobs" / std::to_string(active));
+    } catch (const std::exception &e) {
+      cleaned = false;
+      interrupt(job, "ERROR", std::string("Cleanup failed: ") + e.what());
+    }
+    lock.lock();
+    if (cancel_requested && cleaned)
+      interrupt(job, "CANCELLED", "Cancelled by operator");
+    try {
+      db.save(job);
+    } catch (const std::exception &e) {
+      log({{"event", "persistence_error"}, {"message", e.what()}});
+      job = db.get(active);
+      interrupt(job, "ERROR", "Could not save final report");
+      db.save(job);
+    }
+    log({{"id", active},
+         {"status", job.at("status")},
+         {"durationMs", job.at("durationMs")}});
+    active = 0;
+    ready.notify_all();
+  }
+}
+} // namespace checkit

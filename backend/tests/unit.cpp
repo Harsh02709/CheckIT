@@ -1,0 +1,131 @@
+#include "checkit.hpp"
+#include <iostream>
+#include <unistd.h>
+
+using namespace checkit;
+
+void expect(bool good, const std::string &message) {
+  if (!good)
+    throw std::runtime_error(message);
+}
+template <typename Function> void rejects(Function check) {
+  try {
+    check();
+  } catch (const std::exception &) {
+    return;
+  }
+  throw std::runtime_error("Expected an exception");
+}
+void inputs() {
+  Json req = {{"kind", "api"}, {"scenario", "control"}, {"project", "Test"}};
+  validate(req, false);
+  for (auto key : {"urls", "command", "baselinePath", "id", "status"}) {
+    auto copy = req;
+    copy[key] = "unexpected";
+    rejects([&] { validate(copy, true); });
+  }
+  rejects([] { parse(std::string(100, '[') + std::string(100, ']')); });
+  rejects([] { parse("{"); });
+  rejects([] { parse(std::string(max_manifest + 1, ' ')); });
+  req["scenario"] = "github";
+  rejects([&] { validate(req, false); });
+  rejects([&] { validate(req, true); });
+}
+void scorecard() {
+  Json job = Json::parse(R"({
+    "kind":"api","manifest":{"tests":[{}],"performance":{"count":20}},
+    "stages":[], "checks":[
+      {"name":"Test","category":"api","status":"PASS","message":"ok","blocking":true,"baseline":{},"candidate":{}},
+      {"name":"Load","category":"performance","status":"PASS","message":"ok","blocking":true,"baseline":{},"candidate":{}}]
+  })");
+  for (auto s : {"Ingestion", "Configuration", "Preparation", "Readiness",
+                 "Functional", "Performance", "Evidence"})
+    stage(job, {{"name", s}, {"status", "PASS"}, {"durationMs", 1}});
+  for (auto side : {"baseline", "candidate"})
+    job["metrics"][side] = {{"count", 20},
+                            {"errors", 0},
+                            {"samples", std::vector<int>(20, 1)},
+                            {"p95", 1}};
+  expect(decision(job) == "PASS", "Complete evidence");
+  auto broken = job;
+  broken["stages"].erase(1);
+  rejects([&] { decision(broken); });
+  broken = job;
+  broken["checks"].erase(0);
+  rejects([&] { decision(broken); });
+  broken = job;
+  broken["stages"][0]["status"] = "SKIPPED";
+  rejects([&] { decision(broken); });
+  broken = job;
+  broken["metrics"]["candidate"]["p95"] = nullptr;
+  expect(decision(broken) == "INCONCLUSIVE", "Missing percentile");
+  broken = job;
+  broken["metrics"]["baseline"]["samples"] = Json::array();
+  expect(decision(broken) == "INCONCLUSIVE", "Incomplete metrics");
+  broken = job;
+  broken["checks"][0]["status"] = "FAIL";
+  expect(decision(broken) == "FAIL", "Functional regression");
+  broken = job;
+  broken["checks"].push_back({{"category", "visual"},
+                              {"name", "viewport"},
+                              {"status", "PASS"},
+                              {"blocking", false},
+                              {"message", "ok"}});
+  rejects([&] { decision(broken); });
+  rejects([&] { stage(job, job.at("stages")[0]); });
+}
+void workers() {
+  auto ignore = [](auto &) {};
+  rejects([&] { supervise({{"sleep", "10"}, 30ms}, false, ignore); });
+  rejects([&] {
+    supervise({{"python3", "-c",
+                "import signal; signal.raise_signal(signal.SIGKILL)"}},
+              false, ignore);
+  });
+  rejects([&] { supervise({{"nonexistent-checkit-tool"}}, false, ignore); });
+  rejects([&] { supervise({{"sleep", "10"}}, true, ignore); });
+  rejects([&] { supervise({{"printf", "partial"}}, false, ignore); });
+  setenv("CHECKIT_PRIVATE", "hidden", 1);
+  supervise({{"python3", "-c",
+              "import os; assert 'CHECKIT_PRIVATE' not in os.environ"}},
+            false, ignore);
+}
+void storage() {
+  auto dir =
+      fs::temp_directory_path() / ("checkit-test-" + std::to_string(getpid()));
+  if (!fs::create_directory(dir))
+    throw std::runtime_error("Test directory exists");
+  {
+    Store db(dir);
+    rejects([&] { Store other(dir); });
+    Json item = {{"checks", Json::array()},
+                 {"status", "PASS"},
+                 {"stages", Json::array()}};
+    for (int i = 0; i < 25; i++)
+      db.add(item);
+    item["status"] = "RUNNING";
+    stage(item, {{"status", "RUNNING"}, {"name", "Preparation"}});
+    db.add(item);
+    expect(db.list().size() == 20, "Retention bound");
+    rejects([&] { db.get(1); });
+  }
+  {
+    Store db(dir);
+    auto job = db.get(26);
+    expect(job["status"] == "ERROR" && job["stages"][0]["status"] == "ERROR",
+           "Interrupted preparation");
+    expect(db.get(25)["status"] == "PASS", "Terminal result must survive");
+  }
+  fs::remove_all(dir);
+}
+int main() {
+  try {
+    inputs();
+    scorecard();
+    workers();
+    storage();
+  } catch (const std::exception &e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
+}
