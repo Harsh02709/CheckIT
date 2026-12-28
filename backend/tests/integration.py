@@ -1,8 +1,10 @@
 """Exercise the actual CLI, socket, worker processes and durable state."""
 import http.client
 import json
+import os
 from pathlib import Path
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -22,12 +24,17 @@ class ControllerTest(unittest.TestCase):
             sock.bind(("127.0.0.1", 0))
             self.port = sock.getsockname()[1]
 
-    def start(self):
-        self.process = subprocess.Popen([EXE, "serve", "--state", self.state, "--port", str(self.port)])
+    def start(self, expected=200, **options):
+        self.process = subprocess.Popen(
+            [EXE, "serve", "--state", self.state, "--port", str(self.port)], **options)
         self.addCleanup(self.stop)
         for _ in range(100):
             try:
-                self.assertFalse(self.api("/health")["imports"])
+                health = self.api("/health", code=expected)
+                if expected == 200:
+                    self.assertFalse(health["imports"])
+                else:
+                    self.assertIn("restart", health["error"])
                 return
             except ConnectionRefusedError:
                 time.sleep(.05)
@@ -106,6 +113,49 @@ class ControllerTest(unittest.TestCase):
         for job in queued[:-1]:
             self.assertIn("interrupted", self.until(job, "ERROR")["error"])
         self.assertFalse(list((Path(self.state) / "jobs").iterdir()))
+
+    def test_worker_storage_failure(self):
+        self.start()
+        database = Path(self.state) / "runs.sqlite"
+        # Reject worker writes, including the fallback ERROR, until restart.
+        db = sqlite3.connect(database)
+        self.addCleanup(db.close)
+        trigger = """CREATE TRIGGER reject_status BEFORE UPDATE OF body ON runs
+            WHEN json_extract(NEW.body, '$.status') IN ('RUNNING', 'ERROR')
+            BEGIN SELECT RAISE(ABORT, 'write unavailable'); END"""
+        db.execute(trigger)
+        job = self.api("/runs", BASE, 202)
+        for _ in range(100):
+            if not (Path(self.state) / "jobs" / str(job["id"])).exists():
+                break
+            time.sleep(.05)
+        self.assertIn("restart", self.api("/health", code=503)["error"])
+        self.api("/runs", BASE, 503)
+        self.stop()
+        db.execute("DROP TRIGGER reject_status")
+        self.start()
+        self.assertEqual(self.until(job, "ERROR")["status"], "ERROR")
+        self.stop()
+
+        db.execute(trigger)
+        cli = subprocess.run([EXE, "compare", "api", "control", "--state", self.state],
+                             capture_output=True, text=True, timeout=10)
+        self.assertEqual(cli.returncode, 2)
+        self.assertIn("restart", cli.stderr)
+
+    def test_pending_import_cleanup(self):
+        self.start()
+        job = self.api("/runs", BASE, 202)
+        self.stop()
+        directory = Path(self.state) / "jobs" / str(job["id"])
+        directory.mkdir(exist_ok=True)
+        marker = directory / "import"
+        marker.touch()
+        # The cleanup adapter is unavailable. Retain its marker for recovery.
+        self.start(expected=503, env={**os.environ, "PATH": self.state})
+        self.assertTrue(marker.exists())
+        self.api("/runs", BASE, 503)
+        self.assertEqual(self.api("/runs")[0]["status"], "ERROR")
 
     def test_browser(self):
         for scenario, code, status in (("control", 0, "PASS"), ("regression", 1, "FAIL")):

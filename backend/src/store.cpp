@@ -64,7 +64,8 @@ Store::Store(const fs::path &dir) {
                             SQLITE_OPEN_NOFOLLOW,
                         nullptr) != SQLITE_OK)
       throw std::runtime_error("Cannot open local database");
-    exec("PRAGMA max_page_count=65536; PRAGMA synchronous=FULL;"
+    exec("PRAGMA busy_timeout=500; PRAGMA max_page_count=65536; PRAGMA "
+         "synchronous=FULL;"
          "CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY "
          "AUTOINCREMENT, body TEXT NOT NULL, summary TEXT NOT NULL);");
     // A restarted process cannot certify partial evidence or safely resume a
