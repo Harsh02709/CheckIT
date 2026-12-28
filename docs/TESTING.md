@@ -1,0 +1,41 @@
+# Verification
+
+Run from a clean Linux checkout with a supported toolchain. The build and tests must finish without errors.
+
+```sh
+bash scripts/build.sh
+bash scripts/test.sh
+```
+
+The scripts use separate build trees for the live application and static site. The browser smoke tests open temporary loopback servers on ports 3011 and 3012. Close any other services on those ports first. Tests use temporary metadata directories, never the default local history.
+
+| Suite | Behavior checked |
+| --- | --- |
+| CTest core | Invalid requests and JSON, missing evidence, required stages, insufficient metrics, worker death, deadline and cancellation, process environment, persistence, locking and retention |
+| CTest integration | Actual HTTP requests, invalid manifests, API and browser controls and regressions, incomplete sample count, origin policy, queue overflow, cancellation, forced shutdown and recovery |
+| Node runner | Manifest constraints, GET timeout and response size, no redirects, typed contracts, OpenAPI subset, sample distributions, pixel changes, missing PNG and unavailable Chromium |
+| Python adapter | Corrupt and oversized input, unsafe archive entries, invalid or unavailable GitHub sources, preflight failure, resource controls, labelled cleanup and invalid plans |
+| React | Lint, report escaping, filters, project profiles, changes in nested fields |
+| Browser smoke | Local project save and launch, responsive static evidence, field diffs, metrics, HTML and JSON downloads, absence of API traffic and upload forms in the public viewer |
+
+Run `python3 adapters/tests/docker_smoke.py` on a compatible Docker host with the pinned runtime image. This exercises real extraction, application startup and comparison. It fails closed when resource controls are unavailable. See [imports](IMPORTS.md).
+
+## Release coverage
+
+The end-to-end examples cover paired HTTP handlers, two screen sizes, real screenshots and traces, failed assertions, advisory changes, axe findings, measured latency and error counts. The [recorded results](../reports/runs.json) include one passing control and one failing regression per application type.
+
+The supported local deployment is Linux. Local/private execution of additional projects is limited to reviewed, dependency-free Node APIs. Browser automation is limited to the bundled site. Arbitrary builds, hosted execution, external website imports, private GitHub authentication, general API authentication, arbitrary OpenAPI documents, image sources, remote execution and multi-user access are outside the verified scope. Every new execution profile needs its own positive control and regression test.
+
+## Refresh public evidence
+
+Use a reviewed checkout with only public sample data. The recording script creates a new, temporary state directory. It checks return codes, decisions and required findings before replacing the report archive. Capture the screenshot from that same archive, inspect it and run the static browser test.
+
+```sh
+python3 scripts/record.py
+npm --prefix apps/web run pages -- --capture
+node runners/ui-smoke.mjs --capture
+npm --prefix apps/web run pages
+node runners/ui-smoke.mjs
+```
+
+Generated evidence contains actual timing, so two recordings need not be byte-identical. Inspect traces and screenshots before committing. Never publish a private run archive.

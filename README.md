@@ -1,0 +1,72 @@
+# CheckIT — by Harsh Khatri
+
+Compare a working release with a proposed change. CheckIT runs both versions against one test plan and shows the evidence behind a release decision.
+
+[**Download CheckIT for Linux (source ZIP)**](https://github.com/Harsh02709/CheckIT/archive/refs/heads/main.zip) · [View live demo](https://harsh02709.github.io/CheckIT/) · [Recorded comparisons](reports/runs.json) · [Build status](https://github.com/Harsh02709/CheckIT/actions)
+
+![CheckIT dashboard showing four recorded release comparisons](reports/dashboard.png)
+
+## Run locally
+
+Extract the download and open its root directory, or clone the repository.
+
+```sh
+git clone https://github.com/Harsh02709/CheckIT.git
+cd CheckIT
+```
+
+Use Linux with a current C++20 compiler (GCC 13+), glibc 2.34+, Make, CMake 3.22+, Python 3.10+, Node.js 22.12+ and npm. Node 24 is recommended. The build downloads pinned native dependencies, installs both npm lockfiles, and uses system Chromium or installs Playwright Chromium. On a minimal Linux system, install Chromium's OS dependencies as described in [deployment](docs/DEPLOYMENT.md).
+
+```sh
+bash scripts/build.sh
+./build/checkit serve
+```
+
+Open **http://127.0.0.1:3000**. Choose **New comparison**, select **HTTP API** or **Website**, and start with a **Control example**. Review the plan and launch validation. Repeat with **Regression example**. Use **Report** to download self-contained HTML or JSON. Saved project plans stay in this browser. Completed runs and evidence live in the controller's SQLite database.
+
+| Example | Control | Regression |
+| --- | --- | --- |
+| Atlas inventory API | Same handler on two ports | Item ID changes type, stock changes and the unknown-item error changes |
+| Railway booking website | Same page on two ports | Reservation text changes and contrast drops. Review the desktop and mobile screenshots |
+
+**Use only trusted, reviewed projects.** The default mode runs bundled fixtures. For your own API, see [ZIP and GitHub imports](docs/IMPORTS.md). This limited profile needs Docker with enforceable resource limits and a dependency-free Node `server.mjs`. Website imports are disabled. Never put credentials or personal data in manifests or responses. The [security model](docs/SECURITY.md) covers execution and storage.
+
+## Command line
+
+Stop the server before using the same state directory, or supply a different private directory with `--state`. Run commands from the project root.
+
+```sh
+./build/checkit compare api control > control.json
+./build/checkit compare api regression > regression.json
+./build/checkit compare web control > website.json
+./build/checkit compare web regression > booking.json
+```
+
+The two regression commands intentionally exit 1. Each accepted comparison emits a JSON report on stdout and structured stage events on stderr. A rejected request emits an error on stderr. To customize a run use `./build/checkit compare --request request.json`. Start from this minimal request, then add a [manifest](docs/MANIFEST.md) object to override the built-in plan.
+
+```json
+{"project":"Store","kind":"api","scenario":"regression"}
+```
+
+| Decision | Exit | Meaning |
+| --- | --- | --- |
+| PASS | 0 | Required evidence is present and all required checks passed |
+| FAIL | 1 | A blocking regression or budget violation was detected |
+| ERROR | 2 | Execution or setup failed, or evidence was missing |
+| INCONCLUSIVE | 3 | Comparison lacked sufficient observations or a reliable baseline |
+
+Cancellation is recorded separately. A visual change alone is advisory. Even a PASS applies only to the supplied plan.
+
+## Development
+
+```sh
+bash scripts/test.sh
+```
+
+The test script checks the C++ controller, runner, import policy, frontend, live dashboard and read-only site. Run the [Docker smoke test](docs/IMPORTS.md) separately on a compatible host. The public build is a static viewer of four recorded comparisons. It cannot launch jobs or accept uploads.
+
+- [Architecture and design decisions](docs/ARCHITECTURE.md)
+- [Test plans and limits](docs/MANIFEST.md) · [JSON schema](schemas/checkit.schema.json)
+- [Local HTTP and worker protocol](docs/PROTOCOL.md)
+- [Testing and release coverage](docs/TESTING.md)
+- [Private deployment and GitHub Pages](docs/DEPLOYMENT.md)
