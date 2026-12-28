@@ -25,3 +25,12 @@ test('search respects run id, kind, project and verdict',()=>{
   for(const query of ['#21','website','example','cancel']) assert.ok(matches(run,query))
   assert.ok(!matches(run,'pass'))
 })
+
+import { profileFor } from '../src/profiles.js'
+test('project settings exclude files and repository details',()=>{
+  const profile={project:'Atlas',kind:'api',scenario:'github',manifest:{kind:'api',version:1}}
+  assert.deepEqual(profileFor({...profile,repository:'owner/repo',baseline:'archive.zip'}),profile)
+  for (const extra of [{readyPath:'/?x=1'},{journey:{steps:[{fill:'value'}]}},{apiKey:'value'}]){
+    assert.throws(()=>profileFor({...profile,manifest:{...profile.manifest,...extra}}),/Cannot save/)
+  }
+})
