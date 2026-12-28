@@ -1,0 +1,39 @@
+name: Linux package
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build optimized controller and dashboard
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          ./scripts/build.sh
+          runners/node_modules/.bin/playwright install --with-deps chromium
+      - name: Package the local application and verify an extracted copy
+        run: |
+          ./scripts/package-linux.sh
+          python3 scripts/test_package.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CheckIT-linux-x86_64
+          path: |
+            build/CheckIT-linux-x86_64.tar.gz
+            build/CheckIT-linux-x86_64.tar.gz.sha256
+          if-no-files-found: error
+          compression-level: 0
