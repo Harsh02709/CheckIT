@@ -155,7 +155,8 @@ class IsolationTest(unittest.TestCase):
     @patch("run.service")
     @patch("run.guard_check")
     @patch("run.probe")
-    def test_failed_preflight_cleans_up(self, probe, guard, service, cleanup):
+    @patch("run.check_plan")
+    def test_failed_preflight_cleans_up(self, check_plan, probe, guard, service, cleanup):
         guard.side_effect = ImportFailure("isolation failed")
         with tempfile.TemporaryDirectory() as tmp:
             archive = Path(tmp) / "source.zip"
@@ -173,6 +174,21 @@ class IsolationTest(unittest.TestCase):
             self.assertEqual(set(Path(tmp).iterdir()), {request, archive})
             cleanup.assert_called_once_with(Path(tmp))
             service.assert_not_called()
+
+    @patch("run.probe")
+    @patch("run.ingest")
+    @patch("run.subprocess.run")
+    def test_bad_plan_precedes_download_and_startup(self, validator, ingest, probe):
+        validator.return_value.returncode = 2
+        validator.return_value.stdout = "Invalid manifest"
+        with tempfile.TemporaryDirectory() as tmp:
+            request = Path(tmp) / "request.json"
+            request.write_text(json.dumps({"kind": "api", "manifest": {}, "scenario": "github"}))
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(
+                    ImportFailure, "Invalid API plan"):
+                run.run(request)
+            probe.assert_not_called()
+            ingest.assert_not_called()
 
     @patch("run.probe")
     def test_reject_browser_imports(self, probe):

@@ -14,6 +14,35 @@ from sandbox import cleanup, guard_check, probe, service
 from sources import extract, ingest, ImportFailure
 
 
+CHECK_PLAN = """
+import { readFileSync } from 'node:fs';
+import { validatePlan } from './runners/plan.mjs';
+
+try {
+  validatePlan(JSON.parse(readFileSync(0, 'utf8')), 'api');
+} catch (error) {
+  process.stdout.write(String(error.message).slice(0, 240));
+  process.exitCode = 2;
+}
+"""
+
+
+def check_plan(manifest):
+    """Use the runner's exact schema and constraints before any source is run."""
+    try:
+        result = subprocess.run(
+            ["node", "--input-type=module", "-e", CHECK_PLAN],
+            input=json.dumps(manifest), text=True, capture_output=True,
+            env={"PATH": os.environ["PATH"]}, timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ImportFailure("Cannot launch the manifest validator") from exc
+    if result.returncode == 2 and result.stdout:
+        raise ImportFailure("Invalid API plan: " + " ".join(result.stdout.split())[:240])
+    if result.returncode:
+        raise ImportFailure("Manifest validator failed. Install the runner dependencies")
+
+
 @contextmanager
 def stage(name):
     started = time.monotonic()
@@ -51,10 +80,14 @@ def validate(request_file, request, urls):
 
 def run(path):
     job = path.parent
-    with stage("Source intake") as notes:
+    with stage("Import configuration") as notes:
         request = json.loads(path.read_text())
         if request["kind"] != "api" or not isinstance(request.get("manifest"), dict):
             raise ImportFailure("Imports require an API manifest. Browser imports are disabled")
+        check_plan(request["manifest"])
+        notes.append("Validated API manifest before source preparation")
+
+    with stage("Source intake") as notes:
         probe()
         payloads = []
         for side in ["baseline", "candidate"]:
