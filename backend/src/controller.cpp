@@ -51,7 +51,15 @@ Controller::Controller(fs::path dir, bool enable_imports)
     auto id = std::stoll(name);
     if (name != std::to_string(id) || !db.get(id).contains("id"))
       throw std::runtime_error("Unknown job directory");
-    cleanup(job.path());
+    try {
+      cleanup(job.path());
+    } catch (const std::exception &e) {
+      // Preserve the source directory and its owning row for the next restart.
+      log({{"event", "recovery_failed"}, {"id", id}, {"message", e.what()}});
+      failure = "Pending cleanup failed. Check local storage and Docker, then "
+                "restart.";
+      return;
+    }
   }
   if (enable_imports) {
     try {
@@ -72,9 +80,17 @@ Controller::~Controller() {
     cancel_requested = true;
   }
   ready.notify_all();
-  worker.join();
+  if (worker.joinable())
+    worker.join();
+}
+// Called with mutex held. Reads of existing reports remain available.
+void Controller::require_worker() const {
+  if (!failure.empty())
+    throw Problem(503, failure);
 }
 Json Controller::health() const {
+  std::lock_guard lock(mutex);
+  require_worker();
   return {{"ok", true},   {"imports", imports}, {"importsReason", reason},
           {"workers", 1}, {"queueLimit", 4},    {"retention", 20}};
 }
@@ -90,11 +106,15 @@ Json Controller::wait(Id n) {
   std::unique_lock lock(mutex);
   ready.wait(lock, [&] {
     return active != n &&
-           std::find(queue.begin(), queue.end(), n) == queue.end();
+           (!failure.empty() ||
+            std::find(queue.begin(), queue.end(), n) == queue.end());
   });
+  require_worker();
   return db.get(n);
 }
 Json Controller::submit(Json req, const Upload &files) {
+  std::lock_guard lock(mutex);
+  require_worker();
   validate(req, imports);
   if (!req.contains("manifest"))
     req["manifest"] = defaults(req.at("kind"));
@@ -105,7 +125,6 @@ Json Controller::submit(Json req, const Upload &files) {
         files.candidate.size() > max_upload)
       throw Problem(413, "Each archive must be at most 5 MiB");
   }
-  std::lock_guard lock(mutex);
   if (queue.size() >= 4)
     throw Problem(429, "Queue full. Retry later.");
   if (fs::space(state).available < 128u * 1024 * 1024)
@@ -145,6 +164,7 @@ Json Controller::submit(Json req, const Upload &files) {
 }
 Json Controller::cancel(Id n) {
   std::lock_guard lock(mutex);
+  require_worker();
   Json job = db.get(n);
   if (n == active)
     cancel_requested = true;
@@ -158,7 +178,13 @@ Json Controller::cancel(Id n) {
 }
 void Controller::persist(const Json &job) {
   std::lock_guard lock(mutex);
-  db.save(job);
+  try {
+    db.save(job);
+  } catch (...) {
+    failure =
+        "Could not record stage progress. Check local storage and restart.";
+    throw;
+  }
 }
 void Controller::run(Json &job) {
   auto start = Clock::now();
@@ -210,7 +236,7 @@ void Controller::run(Json &job) {
   }
   job["durationMs"] = elapsed(start);
 }
-void Controller::work() {
+void Controller::work() try {
   while (true) {
     std::unique_lock lock(mutex);
     ready.wait(lock, [&] { return stopping || !queue.empty(); });
@@ -234,11 +260,15 @@ void Controller::work() {
       interrupt(job, "ERROR", std::string("Cleanup failed: ") + e.what());
     }
     lock.lock();
+    if (!cleaned)
+      failure =
+          "Job cleanup failed. Check local storage and Docker, then restart.";
     if (cancel_requested && cleaned)
       interrupt(job, "CANCELLED", "Cancelled by operator");
     try {
       db.save(job);
     } catch (const std::exception &e) {
+      failure = "Could not save final report. Check local storage and restart.";
       log({{"event", "persistence_error"}, {"message", e.what()}});
       job = db.get(active);
       interrupt(job, "ERROR", "Could not save final report");
@@ -249,6 +279,15 @@ void Controller::work() {
          {"durationMs", job.at("durationMs")}});
     active = 0;
     ready.notify_all();
+    if (!failure.empty())
+      return;
   }
+} catch (const std::exception &e) {
+  // A failed read or failed fallback write must not escape the worker thread.
+  std::lock_guard lock(mutex);
+  failure = "Worker stopped. Check local storage and restart the controller.";
+  log({{"event", "worker_stopped"}, {"id", active}, {"message", e.what()}});
+  active = 0;
+  ready.notify_all();
 }
 } // namespace checkit

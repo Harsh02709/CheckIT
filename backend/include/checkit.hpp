@@ -67,13 +67,15 @@ class Controller {
   std::deque<Id> queue;
   Id active = 0;
   std::atomic_bool cancel_requested{false};
-  std::mutex mutex;
+  mutable std::mutex mutex;
   std::condition_variable ready;
   bool stopping = false;
+  std::string failure;
   bool imports = false;
   std::string reason =
       "Start with --trusted-imports after reviewing both sources.";
   std::thread worker;
+  void require_worker() const;
   void work();
   void run(Json &);
   void persist(const Json &);
