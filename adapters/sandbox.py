@@ -15,6 +15,7 @@ from sources import ImportFailure
 IMAGE = "node@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
 GUARD = Path(__file__).with_name("guard.mjs").read_text()
 DOCKER = ["docker", "--host=unix:///var/run/docker.sock"]
+BEARER_NAME = "CHECKIT_TEST_BEARER"
 PROXIES = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "FTP_PROXY", "ALL_PROXY")
 
 # --network none prevents the app from contacting the host, other jobs or
@@ -29,10 +30,24 @@ process.stdin.pipe(s).pipe(process.stdout);
 """
 
 
-def command(*args, timeout=8):
+def client_env():
+    # Local socket only. Do not inherit application tokens from the caller.
+    keys = ("PATH", "HOME", "DOCKER_CONFIG", "XDG_RUNTIME_DIR", "LANG")
+    return {key: os.environ[key] for key in keys if key in os.environ}
+
+
+def command(*args, timeout=8, bearer=None):
+    env = client_env()
+    if bearer is not None:
+        if args[0] != "create" or not re.fullmatch("[A-Za-z0-9_-]{43}", bearer):
+            raise ImportFailure("Invalid test credential binding")
+        # The bare variable name asks Docker to copy the value from this
+        # subprocess environment. Never include its value in a command line.
+        args = ("create", "--env", BEARER_NAME, *args[1:])
+        env[BEARER_NAME] = bearer
     try:
         return subprocess.run(
-            [*DOCKER, *args], timeout=timeout, check=True, text=True,
+            [*DOCKER, *args], env=env, timeout=timeout, check=True, text=True,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError) as exc:
@@ -100,7 +115,7 @@ class BridgeHandler(socketserver.BaseRequestHandler):
             subprocess.run(
                 [*DOCKER, "exec", "-i", self.server.container, "node", "-e", BRIDGE],
                 stdin=self.request, stdout=self.request, stderr=subprocess.DEVNULL,
-                timeout=90, check=False
+                env=client_env(), timeout=90, check=False
             )
         except (OSError, subprocess.TimeoutExpired):
             # Closing the stream reports connection failure to the HTTP client.
@@ -130,7 +145,7 @@ class LocalBridge(socketserver.ThreadingTCPServer):
 
 
 @contextmanager
-def service(job, root):
+def service(job, root, bearer=None):
     if "," in str(root) or not root.is_absolute():
         raise ImportFailure("Unsupported workspace path")
     name = "checkit-api-" + secrets.token_hex(10)
@@ -139,7 +154,8 @@ def service(job, root):
     cid = command("create", "--name", name, *options(job),
                   "--mount", f"type=bind,source={root},target=/app,readonly",
                   "--workdir=/app", IMAGE, "timeout", "-s", "KILL", "105",
-                  "node", "--input-type=module", "-e", GUARD, "serve", timeout=30)
+                  "node", "--input-type=module", "-e", GUARD,
+                  "serve-bearer" if bearer is not None else "serve", timeout=30, bearer=bearer)
     if not re.fullmatch("[0-9a-f]{64}", cid):
         raise ImportFailure("Docker did not return a container ID")
     command("start", cid, timeout=15)

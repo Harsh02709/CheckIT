@@ -14,6 +14,12 @@ GitHub imports request ZIP snapshots directly from `https://codeload.github.com`
 
 To test a nested API, set optional `baselineRoot` and `candidateRoot` independently. Omit either field to select that repository root. Both archives undergo full validation and extraction. Only the selected directory, containing its own `server.mjs`, is mounted into each container. Use a relative path up to 120 characters with 1–12 slash-separated segments. Each segment starts with an ASCII letter, digit or underscore. Later characters can also include hyphens or single periods. Empty segments, consecutive periods and symbolic links are rejected.
 
+## Optional API authorization
+
+Add `"authentication": "job-bearer"` to the API test plan when both applications can accept a disposable credential. CheckIT generates a fresh 32-byte random value per comparison. Both containers receive the same URL-safe token in `CHECKIT_TEST_BEARER`. The runner sends it in the HTTP Authorization header using the Bearer scheme on readiness, functional and performance requests. Your application must check the header against this environment variable. See [the protected API fixture](../adapters/tests/protected.mjs) for an example.
+
+Without this setting the adapter supplies no credential. Never enter a production token, set a host credential or add a secret file. The generated value is passed through process environments. It stays out of command arguments, request files and reports. The applications and administrators of the local Docker daemon can read it from the running containers. Use it only for these isolated tests and keep it out of response bodies, application logs and other systems.
+
 ## Local requirements
 
 Use Python 3.10+ and a local Linux Docker Engine listening on `/var/run/docker.sock` with cgroup v2 and enforced CPU, memory, swap and process limits. Remote contexts and Docker Desktop path remapping are unsupported. Run the following in the checkout root after building CheckIT and installing the runner dependencies.
@@ -23,6 +29,8 @@ docker pull node@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8
 python3 adapters/run.py --probe
 python3 -m unittest discover -s adapters/tests -v
 python3 adapters/tests/docker_smoke.py
+# Verify anonymous HTTP 401 and authenticated HTTP 200 on the private API fixture
+python3 adapters/tests/docker_smoke.py --auth
 # Optional public GitHub test using the reviewed snapshots below
 python3 adapters/tests/docker_smoke.py --github
 ```
