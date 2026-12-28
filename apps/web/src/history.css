@@ -1,0 +1,33 @@
+.history-comparison {overflow-wrap:anywhere;font-size:13px}
+.history-comparison>.toolbar:first-child {margin-top:0}
+.history-comparison select {max-width:min(100%,440px)}
+.history-comparison article,.history-note,.history-budget {padding:20px 23px}
+.history-comparison article .row,.history-note .row {justify-content:space-between}
+.history-comparison article a {display:block;width:fit-content;font-size:17px;font-weight:580;margin-top:12px}
+.history-comparison p {margin-top:6px}
+.history-note {margin-top:16px;color:var(--INCONCLUSIVE)}
+.history-note .row:first-child {justify-content:start}
+.history-note h3 {margin:18px 0 8px;color:var(--ink)}
+.history-note h3~.row {padding:6px 0;border-top:1px solid var(--line)}
+.history-comparison table {white-space:normal;table-layout:fixed}
+.history-comparison th[scope=row] {background:transparent;font-size:13px;color:var(--ink)}
+.history-comparison small {margin-top:5px}
+.history-comparison tbody tr:last-child th {border:0}
+.history-comparison .changed {background:color-mix(in srgb,var(--RUNNING) 4%,transparent)}
+.history-comparison .changed th {box-shadow:inset 3px 0 var(--RUNNING)}
+.history-comparison td {vertical-align:top}
+.history-budget b {font-size:15px}
+@media(max-width:740px) {
+  .history-comparison article,.history-note,.history-budget {padding:16px}
+  .history-comparison select {width:100%}
+  .history-comparison td,.history-comparison th {padding:12px 7px}
+  .history-comparison th:first-child {padding-left:12px}
+  .history-comparison td .badge {font-size:10px;padding:4px;white-space:normal}
+  .history-comparison td .badge.INCONCLUSIVE svg {display:none}
+}
+
+@media(max-width:600px) {
+  .tabs.run-tabs {display:grid;grid-template-columns:repeat(3,1fr);gap:5px 0;font-size:12px;overflow:visible}
+  .tabs.run-tabs a {text-align:center;padding:8px 0}
+  .tabs.run-tabs a[aria-current] {background:var(--fill);border-radius:6px 6px 0 0}
+}

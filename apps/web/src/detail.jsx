@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Download, Square, CircleCheck, CircleSlash, Info, ChevronRight } from 'lucide-react'
+import { ArrowLeft, Download, Square, CircleCheck, CircleSlash, Info } from 'lucide-react'
 import { read, post, active, duration, formatDate, kinds, label, tally } from './data'
 import { download } from './report'
 import { Alert, Title, Status, Empty } from './ui'
+import HistoryComparison from './history.jsx'
 import { Explorer, Performance } from './evidence'
 
 function Score({run}) {
@@ -26,36 +27,17 @@ function Score({run}) {
   </div>
 }
 
-function Previous({run,runs}) {
-  const options=runs.filter(r=>r.id!==run.id && r.kind===run.kind && !active(r))
-  const [id,choose]=useState('')
-  const comparison=options.find(r=>String(r.id)===id)
-  if(!options.length) return null
-  return <section className="previous">
-    <div className="toolbar"><h2>Compare runs</h2>
-      <select aria-label="Choose a run to compare" value={id} onChange={e=>choose(e.target.value)}>
-        <option value="">Choose a run…</option>
-        {options.map(r=><option value={r.id} key={r.id}>#{r.id} · {r.project} · {formatDate(r.createdAt)}</option>)}
-      </select></div>
-    {comparison && <div className="pair">{[run,comparison].map(r=><div key={r.id}>
-      <a href={'#/run/'+r.id}>#{r.id} · {r.project} <ChevronRight size={15}/></a><Score run={r}/></div>)}</div>}
-  </section>
-}
-
-function Summary({run,runs}) {
-  return <>
-    <div className="summary">
-      <Score run={run}/>
-      <section className="panel stages">
-        <h2>Execution log</h2>
-        {run.stages?.length ? run.stages.map((s,i)=><div key={i}>
-          <div className="row"><Status status={s.status}/><b>{s.name}</b><span className="grow"/><code>{s.status==='RUNNING'?'…':duration(s.durationMs)}</code></div>
-          {s.message && <p>{s.message}</p>}
-        </div>) : <Empty>{active(run)?'Waiting for stage updates…':'No stages recorded.'}</Empty>}
-      </section>
-    </div>
-    <Previous run={run} runs={runs}/>
-  </>
+function Summary({run}) {
+  return <div className="summary">
+    <Score run={run}/>
+    <section className="panel stages">
+      <h2>Execution log</h2>
+      {run.stages?.length ? run.stages.map((s,i)=><div key={i}>
+        <div className="row"><Status status={s.status}/><b>{s.name}</b><span className="grow"/><code>{s.status==='RUNNING'?'…':duration(s.durationMs)}</code></div>
+        {s.message && <p>{s.message}</p>}
+      </div>) : <Empty>{active(run)?'Waiting for stage updates…':'No stages recorded.'}</Empty>}
+    </section>
+  </div>
 }
 export default function Detail({run,tab='summary',refresh,runs}) {
   const [full,show]=useState(null)
@@ -71,7 +53,7 @@ export default function Detail({run,tab='summary',refresh,runs}) {
   },[endpoint,waiting,retry])
   const current=full||run
   const ready=!waiting && (__STATIC__ || full)
-  const tabs=[['summary','Overview'],['tests','Test explorer'],run.kind==='api'?['diff','API diff']:['visual','Screenshots'],['performance','Performance'],['report','Report']]
+  const tabs=[['summary','Overview'],['tests','Test explorer'],run.kind==='api'?['diff','API diff']:['visual','Screenshots'],['performance','Performance'],['compare','Compare runs'],['report','Report']]
   const cancel=async ()=>{
     try { await post(endpoint+'/cancel',{}); refresh() }
     catch(e) {warn(e.message)}
@@ -83,10 +65,11 @@ export default function Detail({run,tab='summary',refresh,runs}) {
         {!__STATIC__ && waiting && <button className="btn" onClick={cancel}><Square/>Cancel</button>}
       </div>
     </Title>
-    <nav className="tabs">{tabs.map(([key,name])=><a href={'#/run/'+run.id+'/'+key} key={key} aria-current={key===tab?'page':undefined}>{name}</a>)}</nav>
+    <nav className="tabs run-tabs" aria-label="Run details">{tabs.map(([key,name])=><a href={'#/run/'+run.id+'/'+key} key={key} aria-current={key===tab?'page':undefined}>{name}</a>)}</nav>
     {error && <Alert>{error}<button onClick={()=>{warn('');reload(retry+1)}}>Retry</button></Alert>}
     <Alert>{run.error}</Alert>
-    {tab==='summary' ? <Summary run={current} runs={runs}/> :
+    {tab==='summary' ? <Summary run={current}/> :
+      tab==='compare' ? <HistoryComparison run={current} runs={runs}/> :
       !ready ? <Empty>{waiting?'Evidence will be available when the run ends.':'Loading evidence…'}</Empty> :
       tab==='report' ? <>
         <div className="toolbar"><h2>Release report</h2><span className="grow"/>{['html','json'].map(format=>
