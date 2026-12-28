@@ -12,6 +12,15 @@ export function checkDepth(data, depth = 0) {
   }
 }
 
+function validateShape(shape) {
+  if (shape.type !== 'object' && ('properties' in shape || 'required' in shape || 'additionalProperties' in shape)) {
+    throw new Error('OpenAPI object constraints need type object');
+  }
+  if (shape.items && shape.type !== 'array') throw new Error('OpenAPI items need type array');
+  if (shape.items) validateShape(shape.items);
+  Object.values(shape.properties ?? {}).forEach(validateShape);
+}
+
 export function validatePlan(plan, kind) {
   checkDepth(plan);
   if (Buffer.byteLength(JSON.stringify(plan)) > 32768) throw new Error('Manifest exceeds 32 KiB');
@@ -25,6 +34,7 @@ export function validatePlan(plan, kind) {
   }
   for (const [path, { get }] of Object.entries(plan.openapi?.paths ?? {})) {
     for (const code of Object.keys(get.responses)) {
+      validateShape(get.responses[code].content['application/json'].schema);
       if (!plan.tests.some(t => t.path === path && t.status === Number(code))) {
         throw new Error('Every OpenAPI response must have a corresponding test');
       }

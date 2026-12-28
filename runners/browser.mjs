@@ -4,13 +4,24 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import { comparison } from './api.mjs';
 
 function inline(bytes, mime) {
   if (bytes.length > 400000) throw new Error('Browser artifact exceeds 400 kB');
-  return `data:${mime};base64,${bytes.toString('base64')}`;
+  return `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
+}
+
+// Playwright writes absolute filenames in its stack index even with sources disabled.
+// Only process the trace we just created on a trusted built-in page.
+async function traceData(path) {
+  const files = unzipSync(await readFile(path));
+  const stack = JSON.parse(strFromU8(files['trace.stacks']));
+  stack.files = stack.files.map(file => file.split(/[\\/]/).at(-1));
+  files['trace.stacks'] = strToU8(JSON.stringify(stack));
+  return inline(zipSync(files), 'application/zip');
 }
 
 async function perform(page, journey, origin, errors) {
@@ -46,76 +57,92 @@ async function visit(browser, origin, plan, viewport, zipPath) {
     viewport, serviceWorkers: 'block', locale: 'en-US', timezoneId: 'UTC',
     reducedMotion: 'reduce', acceptDownloads: false,
   });
-  try {
-    const errors = [];
-    await context.route('**/*', route => {
-      const url = new URL(route.request().url());
-      if (url.origin === origin) return route.continue();
-      errors.push('Blocked cross-origin request');
-      return route.abort();
-    });
-    await context.routeWebSocket('**/*', socket => socket.close());
-    const page = await context.newPage();
-    page.setDefaultTimeout(plan.timeoutMs ?? 1500);
-    page.on('pageerror', e => errors.push('Exception: ' + e.message.slice(0, 128)));
-    page.on('console', msg => {
-      if (msg.type() === 'error') errors.push('Console: ' + msg.text().slice(0, 128));
-    });
-    page.on('requestfailed', r => errors.push('Failed request: ' + r.failure()?.errorText));
-    page.on('response', response => {
-      if (response.status() >= 400) errors.push('Request returned HTTP ' + response.status());
-    });
-    await context.tracing.start({ snapshots: true, screenshots: false, sources: false });
-    const steps = await perform(page, plan.journey, origin, errors);
-    const screenshot = await page.screenshot({ animations: 'disabled', timeout: 4000 });
-    await context.tracing.stop({ path: zipPath });
-    const trace = inline(await readFile(zipPath), 'application/zip');
-    const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
-    if (!axe.passes.length) throw new Error('No applicable accessibility rules ran');
-    const violations = axe.violations.map(v => ({ id: v.id, impact: v.impact, count: v.nodes.length }));
-    return {
-      behavior: { steps, errors }, screenshot, trace,
-      accessibility: {
-        passed: axe.passes.length, violations, incomplete: axe.incomplete.map(rule => rule.id),
-        errors: violations.map(v => v.id),
-      },
-    };
-  } finally {
-    await context.close();
-  }
+  const errors = [];
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin) return route.continue();
+    errors.push('Blocked cross-origin request');
+    return route.abort();
+  });
+  await context.routeWebSocket('**/*', socket => socket.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(plan.timeoutMs ?? 1500);
+  page.on('pageerror', e => errors.push('Exception: ' + e.message.slice(0, 128)));
+  page.on('console', msg => {
+    if (msg.type() === 'error') errors.push('Console: ' + msg.text().slice(0, 128));
+  });
+  page.on('requestfailed', r => errors.push('Failed request: ' + r.failure()?.errorText));
+  page.on('response', response => {
+    if (response.status() >= 400) errors.push('Request returned HTTP ' + response.status());
+  });
+  await context.tracing.start({ snapshots: true, screenshots: false, sources: false });
+  const steps = await perform(page, plan.journey, origin, errors);
+  const screenshot = await page.screenshot({ animations: 'disabled', timeout: 4000 });
+  await context.tracing.stop({ path: zipPath });
+  return { page, behavior: { steps, errors: [...errors] }, screenshot, trace: await traceData(zipPath) };
 }
 
-export async function journeys(plan, origins) {
-  const temp = await mkdtemp(join(tmpdir(), 'checkit-'));
-  let browser;
-  try {
-    const executablePath = existsSync(chromium.executablePath()) ? undefined :
-      (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
-    browser = await chromium.launch({
-      executablePath, timeout: 10000, env: { HOME: temp, PATH: process.env.PATH, LANG: 'C.UTF-8' },
-    });
-    const views = [];
-    for (const viewport of plan.viewports) {
-      const title = `${viewport.width} × ${viewport.height}`;
-      const sides = await Promise.all(origins.map((origin, index) =>
-        visit(browser, origin, plan, viewport, join(temp, index + '.zip'))));
-      views.push({ title, sides });
-    }
-    return views;
-  } finally {
-    try { await browser?.close(); } finally { await rm(temp, { recursive: true, force: true }); }
-  }
-}
-
-export function behavior({ title, sides }, name) {
+async function audit({ page }) {
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  if (!axe.passes.length) throw new Error('No applicable accessibility rules ran');
+  const violations = axe.violations.map(v => ({ id: v.id, impact: v.impact, count: v.nodes.length }));
   return {
-    ...comparison('browser', name + ' · ' + title, sides.map(s => s.behavior)),
-    traces: { baseline: sides[0].trace, candidate: sides[1].trace },
+    passed: axe.passes.length, violations, incomplete: axe.incomplete.map(rule => rule.id),
+    errors: violations.map(v => v.id),
   };
 }
 
-export function accessibility({ title, sides }) {
-  return comparison('accessibility', 'WCAG checks · ' + title, sides.map(s => s.accessibility));
+export class BrowserSession {
+  views = [];
+
+  constructor(launcher = chromium) {
+    this.launcher = launcher;
+  }
+
+  async journeys(plan, origins) {
+    this.temp = await mkdtemp(join(tmpdir(), 'checkit-'));
+    const executablePath = existsSync(chromium.executablePath()) ? undefined :
+      (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
+    try {
+      this.browser = await this.launcher.launch({
+        executablePath, timeout: 10000, env: { HOME: this.temp, PATH: process.env.PATH, LANG: 'C.UTF-8' },
+      });
+    } catch (cause) {
+      throw new Error('Chromium failed to launch. Install Playwright Chromium and its system dependencies.', { cause });
+    }
+    for (const viewport of plan.viewports) {
+      const title = `${viewport.width} × ${viewport.height}`;
+      const sides = await Promise.all(origins.map((origin, index) =>
+        visit(this.browser, origin, plan, viewport, join(this.temp, index + '.zip'))));
+      this.views.push({ title, sides });
+    }
+    return this.views.map(({ title, sides }) => ({
+      ...comparison('browser', plan.journey.name + ' · ' + title, sides.map(s => s.behavior)),
+      traces: { baseline: sides[0].trace, candidate: sides[1].trace },
+    }));
+  }
+
+  async accessibility() {
+    const findings = [];
+    for (const { title, sides } of this.views) {
+      const results = await Promise.all(sides.map(audit));
+      findings.push(comparison('accessibility', 'WCAG checks · ' + title, results));
+      await Promise.all(sides.map(s => s.page.context().close()));
+    }
+    return findings;
+  }
+
+  visual(threshold) {
+    return this.views.map(view => visual(view, threshold));
+  }
+
+  async close() {
+    try {
+      await this.browser?.close();
+    } finally {
+      if (this.temp) await rm(this.temp, { recursive: true, force: true });
+    }
+  }
 }
 
 export function visual({ title, sides }, threshold) {
