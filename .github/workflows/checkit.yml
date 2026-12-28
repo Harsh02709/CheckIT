@@ -23,7 +23,7 @@ jobs:
       - name: Build dashboard, runner and controller
         run: ./scripts/build.sh
       - name: Install browser runtime libraries
-        run: runners/node_modules/.bin/playwright install-deps chromium
+        run: runners/node_modules/.bin/playwright install --with-deps chromium
       - name: Lint, unit tests, integration tests and browser smoke tests
         run: ./scripts/test.sh
       - name: Package the read-only site
