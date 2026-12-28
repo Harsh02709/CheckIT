@@ -66,14 +66,18 @@ async function run(servers) {
   const hasContract = api && (plan.openapi || plan.tests.some(t => t.required || t.optional));
   await add('Contract', hasContract && (() => contracts(plan, checks)));
 
-  let browser, views;
-  await add('Browser', !api && (async () => {
-    browser = await import('./browser.mjs');
-    views = await browser.journeys(plan, origins);
-    return views.map(view => browser.behavior(view, plan.journey.name));
-  }));
-  await add('Accessibility', !api && (() => views.map(browser.accessibility)));
-  await add('Visual', !api && (() => views.map(view => browser.visual(view, plan.maxChangedPercent))));
+  let browser;
+  try {
+    await add('Browser', !api && (async () => {
+      const { BrowserSession } = await import('./browser.mjs');
+      browser = new BrowserSession();
+      return browser.journeys(plan, origins);
+    }));
+    await add('Accessibility', !api && (() => browser.accessibility()));
+    await add('Visual', !api && (() => browser.visual(plan.maxChangedPercent)));
+  } finally {
+    await browser?.close();
+  }
 
   let metrics;
   await add('Performance', async () => {

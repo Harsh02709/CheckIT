@@ -1,4 +1,4 @@
-import { createServer, get } from 'node:http';
+import { Agent, createServer, get } from 'node:http';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -52,7 +52,9 @@ export async function prepare({ urls, sources }, servers) {
   return origins;
 }
 
-// One socket per sample, no redirect handling, proxy credentials, or decompression.
+// One active socket per origin, reused across requests so the workload does not
+// repeatedly benchmark the isolated transport setup. No redirects or proxy bindings.
+const pool = new Agent({ keepAlive: true, maxSockets: 1, maxFreeSockets: 1, timeout: 3000 });
 export function request(origin, path, timeoutMs) {
   const target = new URL(path, origin);
   if (target.origin !== origin || target.username || target.password) {
@@ -60,7 +62,7 @@ export function request(origin, path, timeoutMs) {
   }
   return new Promise((resolve, reject) => {
     const req = get(target, {
-      agent: false, signal: AbortSignal.timeout(timeoutMs), maxHeaderSize: 16384,
+      agent: pool, signal: AbortSignal.timeout(timeoutMs), maxHeaderSize: 16384,
     }, res => {
       const chunks = [];
       let bytes = 0;

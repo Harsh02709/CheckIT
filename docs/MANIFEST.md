@@ -1,0 +1,45 @@
+# CheckIT validation plans
+
+Use the same plan for both versions. A JSON plan describes assertions and a bounded workload. It cannot provide executable commands, arbitrary hosts, browser scripts or secrets. See [the schema](../schemas/checkit.schema.json), [inventory API plan](../examples/api-baseline/checkit.json) and [rail booking plan](../examples/web-baseline/checkit.json).
+
+## Execution profiles
+
+- **Built-in API** uses the reviewed Atlas HTTP handlers. The runner opens two ephemeral loopback listeners and hashes each source file for the activity log. The handlers require only Node built-ins.
+- **Built-in website** serves the reviewed Waypost pages locally. Chromium loads one clean context per version and viewport. Browser imports are disabled. The local browser runner is suitable only for these trusted fixtures.
+- **Imported API** expects the source adapter to provision both services. The runner receives two controller-issued IPv4 loopback origins and never imports application code from either source. No arbitrary build or start instruction is supported.
+
+In a control comparison two instances of the same baseline run independently. Regression comparisons use the bundled candidate. Editing a fixture changes the comparison itself. Keep reviewed fixture source and validation code distinct from uploaded artifacts.
+
+## Common fields
+
+Set `version` to 1 and `kind` to `api` or `web`. Set `readyPath` to an endpoint returning HTTP 2xx on both versions. A readiness failure within the five-second polling window is an execution error. Paths start with one slash, use a limited URL character set and resolve within the assigned origin. HTTP requests use GET without automatic redirects. Each response is capped at 32 KiB. Optional `timeoutMs` sets the API request and browser action deadline from 100 to 3,000 ms, default 1,500. The plan is limited to 32 KiB and 24 levels of nesting.
+
+A failing baseline assertion makes that check inconclusive. A candidate violating an assertion that the baseline passed produces a failure. Missing browser binaries, unavailable services, malformed plans and runner crashes are execution errors. Transport errors during functional tests are execution errors except an expired request deadline, which fails the relevant assertion.
+
+## HTTP checks
+
+Provide one to ten `tests`. Each requires a name, path, expected status and a JSON response with an application/json content type. The following fields support additional assertions.
+
+| Field | Meaning |
+| --- | --- |
+| `body` | Exact JSON equality, including array order |
+| `fields` | Map of dotted paths to exact values |
+| `required` | Map of dotted paths to required JSON types |
+| `optional` | Type assertions applied only if the field exists |
+| `openapi` | Top-level inline OpenAPI 3.1 response contract |
+
+Dotted paths support numeric array indices. Type names are object, array, integer, number, string, boolean and null. The supported OpenAPI subset is exact GET paths, explicit response codes and application/json schemas containing type, properties, required, items and boolean additionalProperties. Every declared response must correspond to a test. No external references, parameter resolution or arbitrary schema expressions are evaluated. See the example for nesting. Authenticated API checks are not supported. Use non-sensitive fixtures since response bodies are included verbatim in reports.
+
+## Website checks
+
+Specify a named `journey` with a path and one to eight steps. Each step uses a simple element, class or ID selector and exactly one action. Use `click: true` for a click, `fill` for text input and `text` for an exact assertion of trimmed visible text. At least one text assertion is mandatory. Actions execute in order. A missing selector stops the journey for that viewport. Console errors, page exceptions and network failures are collected.
+
+The runner captures screenshots after the journey across one to three `viewports` and runs axe-core scans for WCAG 2.0 A/AA and 2.1 AA tags. Recorded manual-review items remain visible. Automated checks cannot establish complete accessibility compliance. Pixelmatch compares the two images at a per-pixel sensitivity of 0.1. A changed pixel percentage exceeding `maxChangedPercent` produces an advisory finding and never blocks release by itself.
+
+Browser evidence includes PNG screenshots and downloadable Playwright ZIP traces with DOM snapshots and network metadata. Trace stack filenames are reduced to basenames. Use only non-sensitive test values. Inspect a downloaded trace from the runners directory with `npx playwright show-trace /path/to/trace.zip`.
+
+## Performance and reliability
+
+`performance` requires a path, count (1–120), rps (1–20) and maxP95IncreaseMs (0–3,000). Optional maxErrorPercent defaults to zero. Both versions receive the same workload in parallel using one active socket per version and no catch-up bursts. Timeouts, connection failures and non-2xx responses count as errors. Samples include complete response time or elapsed time to failure, measured using a monotonic clock. Connections are reused where possible.
+
+The configured count divided by rps must not exceed six seconds. Each workload stops scheduling requests before its 8.5-second deadline. Nearest-rank p50, p95 and p99 need 2, 20 and 100 observations respectively. Missing percentiles are null. An incomplete workload, fewer than 20 samples per side or an unreliable baseline yields INCONCLUSIVE. The candidate exceeds its budget if the p95 increase or error percentage is strictly greater than its configured limit. These are short local probes sensitive to machine load, unsuitable for capacity planning.
