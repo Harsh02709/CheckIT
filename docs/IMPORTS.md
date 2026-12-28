@@ -10,7 +10,9 @@ Supply an API [manifest](MANIFEST.md) as the request's `manifest` object. Keep i
 
 ZIPs may use a single outer directory. Each ZIP is limited to 5 MiB compressed, 16 MiB expanded, 1,024 entries including implicit directories, 16 path components and 240 characters per path. Use normal files and directories with ASCII letters, digits, spaces or `_.@+()-`. Avoid duplicate names, including case variants, symbolic links, hidden credential files, `.git` and `node_modules`. Include only source needed to run the project. The importer rejects some common sensitive files but cannot identify arbitrary embedded secrets. File permissions from the archive are discarded. Only unencrypted stored and deflated entries are accepted.
 
-GitHub imports request ZIP snapshots directly from `https://codeload.github.com`. Only public repositories with this exact root layout are supported. Enter `owner/repository` and two simple ref names such as `main`, `release/2.1`, `v2.1.0`, or full commit IDs. Prefer commit IDs for reproducibility. No Git hooks, submodules, LFS downloads, tokens, private repositories or arbitrary hosts. Redirects are refused. Check the resolved commits in **Archive extraction** and archive SHA-256 digests in **Source intake**. Hashes identify the bytes tested. They do not establish trust.
+GitHub imports request ZIP snapshots directly from `https://codeload.github.com`. Only public repositories are supported. Enter `owner/repository` and two simple ref names such as `main`, `release/2.1`, `v2.1.0`, or full commit IDs. Prefer commit IDs for reproducibility. No Git hooks, submodules, LFS downloads, tokens, private repositories or arbitrary hosts. Redirects are refused. Check the resolved commits in **Archive extraction** and archive SHA-256 digests in **Source intake**. Hashes identify the bytes tested. They do not establish trust.
+
+To test a nested API, set optional `baselineRoot` and `candidateRoot` independently. Omit either field to select that repository root. Both archives undergo full validation and extraction. Only the selected directory, containing its own `server.mjs`, is mounted into each container. Use a relative path up to 120 characters with 1–12 slash-separated segments. Each segment starts with an ASCII letter, digit or underscore. Later characters can also include hyphens or single periods. Empty segments, consecutive periods and symbolic links are rejected.
 
 ## Local requirements
 
@@ -21,6 +23,8 @@ docker pull node@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8
 python3 adapters/run.py --probe
 python3 -m unittest discover -s adapters/tests -v
 python3 adapters/tests/docker_smoke.py
+# Optional public GitHub test using the reviewed snapshots below
+python3 adapters/tests/docker_smoke.py --github
 ```
 
 The probe checks reported engine capabilities and image availability. At execution, the adapter verifies actual cgroup limits with a trusted preflight and repeats those checks inside each container before loading any project code. Docker may ignore limit flags in rootless mode without delegated cgroup controllers. A failed check blocks execution. Use a machine with enforceable limits. There is no host execution fallback.
@@ -50,14 +54,16 @@ PY
 ./build/checkit compare --request .checkit/demo/request.json --trusted-imports
 ```
 
-A detected regression exits with status 1. For a GitHub comparison keep `kind`, `project` and `manifest`. Replace the two path fields and scenario with these fields, substituting your own public API repository and refs.
+A detected regression exits with status 1. For a GitHub comparison keep `kind`, `project` and `manifest`. Replace the two path fields and scenario with these fields, using these pinned sample snapshots or substituting your own reviewed sources.
 
 ```json
 {
   "scenario": "github",
-  "repository": "owner/repository",
-  "baselineRef": "v1.0.0",
-  "candidateRef": "main"
+  "repository": "Harsh02709/CheckIT",
+  "baselineRef": "3cd3c5eca0061cbdf4fce64765622af35bb5f6f1",
+  "candidateRef": "6e6d9d37d4d4638bc8c79355a5181ec63434384a",
+  "baselineRoot": "examples/api-baseline",
+  "candidateRoot": "examples/api-candidate"
 }
 ```
 

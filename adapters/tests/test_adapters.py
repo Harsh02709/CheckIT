@@ -35,9 +35,38 @@ class ArchiveTest(unittest.TestCase):
     def test_codeload(self):
         archive = pack([("app/", ""), ("app/server.mjs", "import 'node:fs'"),
                         ("app/src/config.json", "{}")], comment=b"a" * 40)
-        commit = sources.extract(archive, self.destination, github=True)
+        commit, project = sources.extract(archive, self.destination, github=True)
         self.assertEqual(commit, "a" * 40)
+        self.assertEqual(project, self.destination)
         self.assertEqual((self.destination / "src/config.json").read_text(), "{}")
+
+    def test_select_project_directory(self):
+        archive = pack([("repo/server.mjs", "root"), ("repo/src/api/server.mjs", "subdir")],
+                       comment=b"a" * 40)
+        commit, project = sources.extract(archive, self.destination, github=True, subdir="src/api")
+        self.assertEqual(commit, "a" * 40)
+        self.assertEqual(project, self.destination / "src/api")
+        self.assertEqual((project / "server.mjs").read_text(), "subdir")
+        with self.assertRaisesRegex(ImportFailure, "not found"):
+            sources.extract(archive, self.destination / "missing", github=True, subdir="src/bad")
+        with self.assertRaisesRegex(ImportFailure, "Only GitHub"):
+            sources.extract(archive, self.destination / "wrong", subdir="src/api")
+
+    def test_invalid_directory_inputs(self):
+        for name in ["..", "a/../b", "a..b", ".ssh", "/root", "a//b", "a/", "x/./b",
+                     "a\\b", "a?b", "x%2Fy", "", "a,b", "a\x00b", "a" * 121,
+                     "a/" * 12 + "z", "🚀", None, 42, {}]:
+            with self.subTest(name=name), self.assertRaises(ImportFailure):
+                sources.check_root_name(name)
+
+    def test_project_directory_does_not_hide_unsafe_entries(self):
+        for location in ["repo/selected", "repo/elsewhere"]:
+            link = zipfile.ZipInfo(location)
+            link.external_attr = (stat.S_IFLNK | 0o777) << 16
+            archive = pack([("repo/selected/server.mjs", "ok"), (link, "../outside")],
+                           comment=b"a" * 40)
+            with self.subTest(location=location), self.assertRaisesRegex(ImportFailure, "regular files"):
+                sources.extract(archive, self.destination, github=True, subdir="selected")
 
     def test_reject_mismatched_github_commit(self):
         archive = pack([("project/server.mjs", "ok")], comment=b"a" * 40)
@@ -150,6 +179,31 @@ class IsolationTest(unittest.TestCase):
             self.assertIn(arg, args)
         self.assertNotIn("--privileged", args)
         self.assertNotIn("docker.sock", " ".join(args))
+
+    @patch("run.validate")
+    @patch("run.cleanup")
+    @patch("run.service")
+    @patch("run.guard_check")
+    @patch("run.probe")
+    @patch("run.check_plan")
+    @patch("run.ingest")
+    def test_mount_only_selected_roots(self, ingest, check_plan, probe, guard, service,
+                                       cleanup, validate):
+        archive = pack([("repo/server.mjs", "unselected"), ("repo/src/a/server.mjs", "a"),
+                        ("repo/src/b/server.mjs", "b")], comment=b"a" * 40)
+        ingest.return_value = (archive, "digest")
+        service.side_effect = lambda job, root: contextlib.nullcontext(root.name)
+        with tempfile.TemporaryDirectory() as tmp:
+            request = Path(tmp) / "request.json"
+            request.write_text(json.dumps({
+                "scenario": "github", "kind": "api", "manifest": {},
+                "baselineRoot": "src/a", "candidateRoot": "src/b",
+            }))
+            with contextlib.redirect_stdout(io.StringIO()):
+                run.run(request)
+        mounted = [event.args[1].parts[-3:] for event in service.call_args_list]
+        self.assertEqual(mounted, [("baseline", "src", "a"), ("candidate", "src", "b")])
+        self.assertEqual(validate.call_args.args[2], ["a", "b"])
 
     @patch("run.cleanup")
     @patch("run.service")

@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from sandbox import cleanup, guard_check, probe, service
-from sources import extract, ingest, ImportFailure
+from sources import check_root_name, extract, ingest, ImportFailure
 
 
 CHECK_PLAN = """
@@ -84,6 +84,11 @@ def run(path):
         request = json.loads(path.read_text())
         if request["kind"] != "api" or not isinstance(request.get("manifest"), dict):
             raise ImportFailure("Imports require an API manifest. Browser imports are disabled")
+        for key in ("baselineRoot", "candidateRoot"):
+            if key in request:
+                if request["scenario"] != "github":
+                    raise ImportFailure("Only GitHub snapshots support project directories")
+                check_root_name(request[key])
         check_plan(request["manifest"])
         notes.append("Validated API manifest before source preparation")
 
@@ -99,12 +104,17 @@ def run(path):
     # after a hard interruption, when Python finally blocks cannot run.
     with tempfile.TemporaryDirectory(dir=job) as directory, ExitStack() as stack:
         root = Path(directory)
-        roots = [root / "baseline", root / "candidate"]
+        roots = []
         with stage("Archive extraction") as notes:
-            for source, destination in zip(payloads, roots):
-                commit = extract(source, destination, github=request["scenario"] == "github",
-                                 ref=request.get(destination.name + "Ref", ""))
-                notes.append(f"{destination.name} {commit or 'ZIP verified'}")
+            for source, side in zip(payloads, ("baseline", "candidate")):
+                subdir = request.get(side + "Root")
+                commit, project = extract(
+                    source, root / side, github=request["scenario"] == "github",
+                    ref=request.get(side + "Ref", ""), subdir=subdir,
+                )
+                roots.append(project)
+                note = f"{side} {commit or 'ZIP verified'}"
+                notes.append(f"{note} /{subdir}" if subdir else note)
 
         with stage("Isolated startup") as notes:
             stack.callback(cleanup, job)
