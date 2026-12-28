@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waypost • Rail reservations</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; background: #f7f6f2; color: #173534; }
+header { background: #153634; padding: 20px 7vw; color: white; font-size: 23px; font-weight: 800; letter-spacing: -1px; }
+header span { color: #bcec96; margin-right: .35em; }
+main { max-width: 712px; margin: min(10vh, 80px) auto; padding: 0 20px; }
+h1 { font-size: clamp(26px, 5vw, 46px); line-height: 1.1; letter-spacing: -.04em; margin-bottom: .35em; }
+p { margin: 0; }
+section { margin-top: 32px; padding: 24px; border-radius: 18px; background: white; border: 1px solid #d2dedc; }
+h2 { font-size: 14px; color: #405957; text-transform: uppercase; letter-spacing: .1em; margin: 0; }
+.route { display: flex; align-items: center; justify-content: space-between; gap: .8em; margin: 26px 0; }
+.line { height: .45em; flex: 1; border-radius: 8px; background: #bcec96; }
+strong { display: block; font-size: 1.55em; }
+button { width: 100%; border-radius: .6em; padding: .85em; border: 0; cursor: pointer; font: inherit; font-weight: 650; background: #153634; color: white; }
+#receipt { text-align: center; font-weight: bold; color: #195537; margin-top: 16px; }
+#receipt:empty { display: none; }
+</style>
+</head>
+<body>
+<header><span aria-hidden="true">◩</span>Waypost</header>
+<main>
+  <h1>Find your next train</h1>
+  <p>Direct departures · Monday, 18 May</p>
+  <section>
+    <h2>Western line · Express 671</h2>
+    <div class="route">
+      <p><strong>09:20</strong>Portland</p>
+      <div class="line"></div>
+      <p><strong>12:55</strong>Seattle</p>
+    </div>
+    <button id="reserve" type="button">Reserve seat · $46</button>
+    <p id="receipt" role="status"></p>
+  </section>
+</main>
+<script>
+document.querySelector('#reserve').addEventListener('click', () => {
+  document.querySelector('#receipt').textContent = 'Seat reserved';
+});
+</script>
+</body>
+</html>

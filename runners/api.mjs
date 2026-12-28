@@ -1,0 +1,111 @@
+import { isDeepStrictEqual } from 'node:util';
+import { request } from './transport.mjs';
+import { checkDepth } from './plan.mjs';
+
+export function comparison(category, name, [baseline, candidate]) {
+  const status = baseline.errors.length ? 'INCONCLUSIVE' : candidate.errors.length ? 'FAIL' : 'PASS';
+  const message = status === 'INCONCLUSIVE'
+    ? 'Baseline failed: ' + baseline.errors.join('; ')
+    : candidate.errors.join('; ') || 'Both versions met the assertions';
+  return { category, name, status, blocking: true, message: message.slice(0, 512), baseline, candidate };
+}
+
+function read(body, field) {
+  return field.split('.').reduce((obj, key) => {
+    if (obj && typeof obj === 'object' && Object.hasOwn(obj, key)) return obj[key];
+  }, body);
+}
+
+function typeOf(value) {
+  if (Array.isArray(value)) return 'array';
+  if (value === null) return 'null';
+  return Number.isInteger(value) ? 'integer' : typeof value;
+}
+
+function matches(value, type) {
+  return typeOf(value) === type || (type === 'number' && typeof value === 'number');
+}
+
+async function inspect(origin, test, timeout) {
+  let response;
+  try {
+    response = await request(origin, test.path, timeout);
+  } catch (error) {
+    if (error.code === 'ABORT_ERR') return { errors: ['Request timeout'], status: null };
+    throw error;
+  }
+  const { status, contentType, text } = response;
+  const errors = [];
+  if (status !== test.status) errors.push(`HTTP ${status} instead of ${test.status}`);
+  let body;
+  try {
+    body = JSON.parse(text);
+    checkDepth(body);
+  } catch {
+    return { status, errors: [...errors, 'Expected a valid bounded JSON body'] };
+  }
+  if (!/^application\/json(?:;|$)/i.test(contentType)) errors.push('Expected application/json');
+  if ('body' in test && !isDeepStrictEqual(test.body, body)) errors.push('Unexpected JSON body');
+  for (const [field, expected] of Object.entries(test.fields ?? {})) {
+    if (!isDeepStrictEqual(read(body, field), expected)) errors.push(`Unexpected ${field}`);
+  }
+  return { status, body, errors };
+}
+
+export async function functional(plan, origins) {
+  const checks = [];
+  for (const test of plan.tests) {
+    const sides = await Promise.all(origins.map(origin => inspect(origin, test, plan.timeoutMs ?? 1500)));
+    checks.push(comparison('api', test.name, sides));
+  }
+  return checks;
+}
+
+// Interpret only the allowlisted OpenAPI schema subset. Never resolve external references.
+function shapeErrors(shape, value, errors, path = '$') {
+  if (errors.length >= 10) return;
+  if (!matches(value, shape.type)) {
+    errors.push(`${path} expected ${shape.type}, got ${typeOf(value)}`);
+  } else if (shape.type === 'object') {
+    for (const key of shape.required ?? []) {
+      if (!Object.hasOwn(value, key)) errors.push(`${path} missing ${key}`);
+    }
+    for (const [key, element] of Object.entries(value)) {
+      if (Object.hasOwn(shape.properties ?? {}, key)) {
+        shapeErrors(shape.properties[key], element, errors, path + '.' + key);
+      } else if (shape.additionalProperties === false && errors.length < 10) {
+        errors.push(`${path} contains unexpected properties`);
+      }
+    }
+  } else if (shape.type === 'array' && shape.items) {
+    value.forEach((item, i) => shapeErrors(shape.items, item, errors, `${path}[${i}]`));
+  }
+}
+
+export function contracts(plan, checks) {
+  const results = [];
+  plan.tests.forEach((test, index) => {
+    const response = plan.openapi?.paths[test.path]?.get.responses[test.status];
+    if (!test.required && !test.optional && !response) return;
+    const sides = [checks[index].baseline, checks[index].candidate].map(({ body, status }) => {
+      const errors = [];
+      const types = Object.create(null);
+      if (body === undefined) errors.push('No valid response body');
+      for (const group of ['required', 'optional']) {
+        for (const [key, type] of Object.entries(test[group] ?? {})) {
+          const value = read(body, key);
+          if (value === undefined && group === 'optional') continue;
+          types[key] = typeOf(value);
+          if (!matches(value, type)) errors.push(`${key} expected ${type}, got ${types[key]}`);
+        }
+      }
+      if (response) {
+        if (status !== test.status) errors.push(`OpenAPI requires HTTP ${test.status}`);
+        shapeErrors(response.content['application/json'].schema, body, errors);
+      }
+      return { types, openapi: Boolean(response), errors: errors.slice(0, 10) };
+    });
+    results.push(comparison('contract', test.name + ' · schema', sides));
+  });
+  return results;
+}

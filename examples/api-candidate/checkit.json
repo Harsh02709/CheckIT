@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "kind": "api",
+  "readyPath": "/health",
+  "tests": [
+    {
+      "name": "Read inventory",
+      "path": "/items/42",
+      "status": 200,
+      "fields": { "id": 42, "stock.available": 12 },
+      "required": { "id": "integer", "name": "string", "stock.available": "integer" },
+      "optional": { "stock.reserved": "integer" }
+    },
+    {
+      "name": "Reject unknown item",
+      "path": "/items/77",
+      "status": 404,
+      "body": { "error": "item_not_found" }
+    }
+  ],
+  "openapi": {
+    "openapi": "3.1.0",
+    "info": { "title": "Atlas inventory", "version": "1.0.0" },
+    "paths": {
+      "/items/42": {
+        "get": {
+          "responses": {
+            "200": {
+              "description": "Item details",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["id", "stock"],
+                    "properties": {
+                      "id": { "type": "integer" },
+                      "stock": { "type": "object" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "performance": { "path": "/items/42", "count": 24, "rps": 12, "maxP95IncreaseMs": 80 }
+}

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "kind": "web",
+  "readyPath": "/",
+  "journey": {
+    "name": "Reserve a seat",
+    "path": "/",
+    "steps": [
+      { "selector": "h1", "text": "Find your next train" },
+      { "selector": "#reserve", "click": true },
+      { "selector": "#receipt", "text": "Seat reserved" }
+    ]
+  },
+  "viewports": [
+    { "width": 1280, "height": 800 },
+    { "width": 390, "height": 844 }
+  ],
+  "maxChangedPercent": 0.5,
+  "performance": { "path": "/", "count": 24, "rps": 12, "maxP95IncreaseMs": 80 }
+}
