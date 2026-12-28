@@ -61,19 +61,20 @@ function App() {
     }
   }, [])
   const waiting = runs?.some(active)
+  const loaded = __STATIC__ && !!runs
   useEffect(() => {
-    if (route === 'home') return
+    if (loaded || (__STATIC__ && route === 'home')) return
     refresh()
     if (!__STATIC__) {
       const timer = setInterval(refresh, waiting ? 1200 : 8000)
       return () => clearInterval(timer)
     }
-  }, [refresh, route, waiting])
+  }, [refresh, route, waiting, loaded])
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.theme = theme
   }, [theme])
-  if (route === 'home') return <Landing/>
+  if (__STATIC__ && route === 'home') return <Landing/>
   const [page,id,tab] = route.split('/')
   const run = runs?.find(r => String(r.id) === id)
   const title = nav.find(([key]) => key === page)?.[1] || 'Run detail'

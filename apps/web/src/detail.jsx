@@ -7,6 +7,14 @@ import { Explorer, Performance } from './evidence'
 
 function Score({run}) {
   const {passed,total,blockers,advisory}=tally(run.checks)
+  const stages=run.stages||[]
+  const latest=stages.at(-1)
+  if(active(run)) return <div className="panel score" role="status">
+    <h2>Validation progress <Status status={run.status}/></h2>
+    <p>{run.status==='QUEUED' ? 'Waiting for a worker.' : latest?.name || 'Starting the comparison…'}</p>
+    <div className="row"><CircleCheck/>{stages.filter(s=>s.status!=='RUNNING').length} stages finished</div>
+    <p>Release readiness will be evaluated once the required checks finish.</p>
+  </div>
   return <div className="panel score">
     <h2>Release readiness <Status status={run.status}/></h2>
     <p>{kinds[run.scenario]} · {label(run.kind)} · {duration(run.durationMs)}</p>
@@ -14,7 +22,7 @@ function Score({run}) {
     <div className="row"><CircleSlash/>{blockers.length} unresolved requirements</div>
     <div className="row"><Info/>{advisory.length} advisory findings</div>
     {!total && <p>No checks recorded. No release approval.</p>}
-    {[...blockers,...advisory].map((c,i)=><p key={i}><b>{c.name}</b> · {c.message}</p>)}
+    {[...blockers,...advisory].map((c,i)=><p key={i}><b>{c.name}</b> · {c.blocking?'Required':'Advisory'}<br/>{c.message}</p>)}
   </div>
 }
 
@@ -41,9 +49,9 @@ function Summary({run,runs}) {
       <section className="panel stages">
         <h2>Execution log</h2>
         {run.stages?.length ? run.stages.map((s,i)=><div key={i}>
-          <div className="row"><Status status={s.status}/><b>{s.name}</b><span className="grow"/><code>{duration(s.durationMs)}</code></div>
+          <div className="row"><Status status={s.status}/><b>{s.name}</b><span className="grow"/><code>{s.status==='RUNNING'?'…':duration(s.durationMs)}</code></div>
           {s.message && <p>{s.message}</p>}
-        </div>) : <Empty>No stages recorded.</Empty>}
+        </div>) : <Empty>{active(run)?'Waiting for stage updates…':'No stages recorded.'}</Empty>}
       </section>
     </div>
     <Previous run={run} runs={runs}/>

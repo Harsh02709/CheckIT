@@ -7,7 +7,7 @@ export const formatDate = iso => new Date(iso).toLocaleString(undefined, {
 })
 export function duration(ms) {
   if (!Number.isFinite(ms)) return '—'
-  return ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(2) + ' s'
+  return ms < 1000 ? Number(ms.toFixed(2)) + ' ms' : (ms / 1000).toFixed(2) + ' s'
 }
 export const kinds = { control: 'Control', regression: 'Regression', zip: 'ZIP', github: 'GitHub' }
 export function matches(run, query) {
