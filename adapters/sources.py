@@ -90,8 +90,20 @@ def _entry(entry):
     return pieces
 
 
-def extract(payload, destination, github=False, ref=""):
-    """Only create new files below a freshly allocated private directory."""
+def check_root_name(name):
+    if (not isinstance(name, str) or len(name) > 120 or ".." in name
+            or name.count("/") >= 12
+            or any(not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", part)
+                   for part in name.split("/"))):
+        raise ImportFailure("Use a simple repository-relative API directory")
+
+
+def extract(payload, destination, github=False, ref="", subdir=None):
+    """Validate the complete archive, then select the directory to mount."""
+    if subdir is not None:
+        if not github:
+            raise ImportFailure("Only GitHub snapshots support project directories")
+        check_root_name(subdir)
     if not 0 < len(payload) <= ARCHIVE_LIMIT:
         raise ImportFailure("Invalid archive size")
     try:
@@ -142,11 +154,18 @@ def extract(payload, destination, github=False, ref=""):
                     if dst.tell() != info.file_size:
                         raise ImportFailure("Incomplete ZIP entry")
                 path.chmod(0o444)
-        if not (destination / "server.mjs").is_file():
+        project = destination
+        if subdir is not None:
+            for part in subdir.split("/"):
+                project = project / part
+                if project.is_symlink() or not project.is_dir():
+                    raise ImportFailure("API directory not found in this GitHub snapshot")
+        entry = project / "server.mjs"
+        if entry.is_symlink() or not entry.is_file():
             raise ImportFailure("The API profile requires server.mjs at the project root")
         # Non-root container reads the mount. Parent stays private to the controller.
-        for root, _, _ in os.walk(destination):
+        for root, _, _ in os.walk(project):
             os.chmod(root, 0o755)
-        return commit
+        return commit, project
     except (OSError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error) as exc:
         raise ImportFailure("Corrupt ZIP, conflicting entries or extraction failed") from exc
