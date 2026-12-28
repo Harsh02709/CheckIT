@@ -1,0 +1,73 @@
+name: CheckIT
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build dashboard, runner and controller
+        run: ./scripts/build.sh
+      - name: Install browser runtime libraries
+        run: runners/node_modules/.bin/playwright install-deps chromium
+      - name: Lint, unit tests, integration tests and browser smoke tests
+        run: ./scripts/test.sh
+      - name: Package the read-only site
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: build/pages/CheckIT
+      - name: Compare reviewed ZIP fixtures under Docker limits
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          docker pull node@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+          python3 adapters/tests/docker_smoke.py
+
+  pages:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Check Pages configuration
+        id: settings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -o pages.json -w '%{http_code}' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
+          if [[ "$status" == 404 ]]; then
+            echo '::warning::Enable GitHub Actions under Settings → Pages, then rerun deployment.'
+          elif [[ "$status" == 200 ]] && jq -e '.build_type == "workflow"' pages.json; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Check Pages permissions and GitHub Actions as deployment source (HTTP $status)."
+            exit 1
+          fi
+      - name: Publish recorded reports
+        id: publish
+        if: steps.settings.outputs.enabled == 'true'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
