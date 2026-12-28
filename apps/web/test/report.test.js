@@ -34,3 +34,17 @@ test('project settings exclude files and repository details',()=>{
     assert.throws(()=>profileFor({...profile,manifest:{...profile.manifest,...extra}}),/Cannot save/)
   }
 })
+
+import { changes } from '../src/diff.js'
+test('semantic diff is bounded and preserves literal JSON pointer keys',()=>{
+  const input={a:1,b:[{count:'3'}],c:null,'a/~':3}
+  assert.deepEqual(changes(input,{c:null,b:[{count:'3'}],a:1,'a/~':3}),[])
+  const output={a:1,b:[{count:3}],d:false,'a/~':4}
+  assert.deepEqual(changes(input,output),[
+    {path:'/b/0/count',message:'string → number'},
+    {path:'/c',message:'Removed'},
+    {path:'/a~1~0',message:'Changed'},
+    {path:'/d',message:'Added'}
+  ])
+  assert.equal(changes(input,output,2).length,2)
+})

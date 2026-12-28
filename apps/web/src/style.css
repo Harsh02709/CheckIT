@@ -212,8 +212,6 @@ details[open] summary:after {content:'−'}
 .evidence>p,.evidence>.pair {padding:0 19px 19px;font-size:13px}
 .evidence img {width:100%;display:block;margin-bottom:9px;border:1px solid var(--line);border-radius:7px}
 pre {white-space:pre-wrap;background:var(--bg);padding:14px;margin:0 0 10px;border-radius:8px}
-.changed {background:color-mix(in srgb,var(--PASS) 15%,transparent)}
-.changed.baseline {background:color-mix(in srgb,var(--FAIL) 15%,transparent)}
 .chart .row {font-size:12px;margin:9px 0}
 .chart .row span {color:var(--RUNNING)}
 .chart .row span+span {color:var(--PASS)}
@@ -313,3 +311,14 @@ pre {white-space:pre-wrap;background:var(--bg);padding:14px;margin:0 0 10px;bord
   .test-entry {grid-template-columns:1fr}
   .test-entry+.test-entry {border-top:1px solid var(--line);padding-top:14px}
 }
+.fields {margin:0 19px 20px;border:1px solid var(--line);border-radius:7px;padding:14px}
+.fields .row {justify-content:space-between;padding:5px 0;border-top:1px solid var(--line)}
+.fields code {overflow-wrap:anywhere}
+.fields .row small {color:var(--INCONCLUSIVE)}
+.split {width:fit-content;margin:0 19px 18px}
+.overlay-images {padding:0 19px 19px;max-width:1080px;margin:auto}
+.overlay-images label {display:grid;grid-template-columns:1fr 1fr;align-items:center;font-size:13px;gap:8px;text-align:right;margin-bottom:16px}
+.overlay-images label input {grid-column:1 / -1;grid-row:2;cursor:ew-resize;margin:auto;width:100%;padding:0;accent-color:var(--accent)}
+.overlay-images>div {position:relative}
+.overlay-images img+img,.overlay-images>div>span{position:absolute;top:0;left:0}
+.overlay-images>div>span{height:100%;width:2px;background:#111;box-shadow:0 0 1px 1px #fff}

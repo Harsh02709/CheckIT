@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowRight, Plus, Search, ChevronRight, History, Clock3, ListChecks } from 'lucide-react'
-import { duration, label, kinds, matches, formatDate, tally } from './data'
+import { active, duration, label, kinds, matches, formatDate, tally } from './data'
 import { Empty, Kind, Status, Title, Install } from './ui'
 import Pipeline from './pipeline'
 
@@ -12,7 +12,9 @@ function Spotlight({run}) {
       {run ? <>
         <div className="row"><h2>{run.project}</h2><Status status={run.status}/></div>
         <p><code>#{run.id}</code> · {label(run.kind)} · {kinds[run.scenario]} {['control','regression'].includes(run.scenario) && 'example'}</p>
-        <div className="stats"><ListChecks/>{scores.passed}/{scores.total} passed <Clock3/>{duration(run.durationMs)}</div>
+        <div className="stats">{active(run) ?
+          <><Clock3/>{run.stages.at(-1)?.name||run.status}</> :
+          <><ListChecks/>{scores.passed}/{scores.total} passed <Clock3/>{duration(run.durationMs)}</>}</div>
         <a className="btn" href={'#/run/'+run.id}>View run <ArrowRight/></a>
       </> : <>
         <h2>Run your first comparison</h2>
@@ -58,7 +60,7 @@ export default function Overview({runs, history}) {
               <td><code>#{run.id}</code></td>
               <td><Status status={run.status}/></td>
               <td><span className="meter">{total ? passed + ' / ' + total : '—'}</span></td>
-              <td>{duration(run.durationMs)}</td>
+              <td>{active(run)?'—':duration(run.durationMs)}</td>
               <td><time dateTime={run.createdAt}>{formatDate(run.createdAt)}</time></td>
               <td><ChevronRight size={15}/></td>
             </tr>
