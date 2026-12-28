@@ -42,7 +42,7 @@ test('rejects unevaluated OpenAPI responses, remote references and unsupported a
   }
 });
 
-test('adapter refuses arbitrary origins and website imports', async () => {
+test('adapter refuses arbitrary origins and unguarded website imports', async () => {
   const local = 'http://127.0.0.1:4321';
   for (const address of ['https://other', 'http://127.0.0.1:3/a', 'http://localhost:1', 'http://127.0.0.1:65536']) {
     assert.throws(() => validateOrigins([local, address]));

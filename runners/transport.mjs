@@ -3,8 +3,7 @@ import { once } from 'node:events';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
-import { inventory as baseline } from '../examples/api-baseline/server.mjs';
-import { inventory as candidate } from '../examples/api-candidate/server.mjs';
+import { staticSite } from './static.mjs';
 
 export function validateOrigins(urls) {
   if (!Array.isArray(urls) || urls.length !== 2 ||
@@ -14,10 +13,18 @@ export function validateOrigins(urls) {
   }
 }
 
-export async function ingest({kind, scenario, urls}) {
+export async function ingest({kind, scenario, urls, manifest}) {
   if (!['api', 'web'].includes(kind)) throw new Error('Unknown project kind');
   if (['zip', 'github'].includes(scenario)) {
-    if (kind !== 'api') throw new Error('Website imports need a sandboxed browser');
+    if (kind === 'web') {
+      // Only the guarded container entry point enables this profile. Neither
+      // the controller nor a request may provide a URL or filesystem root.
+      if (process.env.CHECKIT_ISOLATED_WEB !== '1' || urls !== undefined || !manifest) {
+        throw new Error('Website imports need a sandboxed browser and a validation manifest');
+      }
+      const sources = await Promise.all(['/sites/baseline', '/sites/candidate'].map(staticSite));
+      return { sources, description: 'Loaded static assets from two read-only website mounts' };
+    }
     validateOrigins(urls);
     return { urls, description: 'Using two controller-prepared API origins' };
   }
@@ -29,7 +36,8 @@ export async function ingest({kind, scenario, urls}) {
     const file = kind === 'api' ? 'server.mjs' : 'index.html';
     const source = await readFile(new URL(`../examples/${kind}-${side}/${file}`, import.meta.url));
     const digest = createHash('sha256').update(source).digest('hex');
-    const handler = kind === 'api' ? (side === 'baseline' ? baseline : candidate) :
+    const handler = kind === 'api' ?
+      (await import(`../examples/api-${side}/server.mjs`)).inventory :
       (req, res) => {
         if (req.url !== '/') return res.writeHead(404).end();
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(source);

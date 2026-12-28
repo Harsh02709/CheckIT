@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium } from 'playwright';
@@ -15,9 +15,18 @@ function inline(bytes, mime) {
 }
 
 // Playwright writes absolute filenames in its stack index even with sources disabled.
-// Only process the trace we just created on a trusted built-in page.
+// Only process a fresh trace. Bound the compressed file and expanded entries
+// before unpacking page-controlled snapshots and resources into memory.
 async function traceData(path) {
-  const files = unzipSync(await readFile(path));
+  if ((await stat(path)).size > 1024 * 1024) throw new Error('Playwright trace exceeds 1 MiB');
+  let remaining = 8 * 1024 * 1024;
+  const files = unzipSync(await readFile(path), {
+    filter(entry) {
+      remaining -= entry.originalSize;
+      if (remaining < 0) throw new Error('Expanded Playwright trace exceeds 8 MiB');
+      return true;
+    },
+  });
   const stack = JSON.parse(strFromU8(files['trace.stacks']));
   stack.files = stack.files.map(file => file.split(/[\\/]/).at(-1));
   files['trace.stacks'] = strToU8(JSON.stringify(stack));
@@ -40,7 +49,8 @@ async function perform(page, journey, origin, errors) {
         steps.push({ selector: action.selector, filled: true });
       } else {
         const actual = await locator.innerText();
-        steps.push({ selector: action.selector, actual, expected: action.text });
+        const display = actual.length > 1024 ? actual.slice(0, 1024) + '… [truncated]' : actual;
+        steps.push({ selector: action.selector, actual: display, expected: action.text });
         if (actual.trim() !== action.text) errors.push(`Unexpected text at ${action.selector}`);
       }
     } catch (error) {
@@ -58,22 +68,38 @@ async function visit(browser, origin, plan, viewport, zipPath) {
     reducedMotion: 'reduce', acceptDownloads: false,
   });
   const errors = [];
+  const record = message => {
+    if (errors.length < 20) errors.push(message.slice(0, 160));
+    else if (errors.length === 20) errors.push('Additional browser diagnostics omitted');
+  };
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.origin === origin) return route.continue();
-    errors.push('Blocked cross-origin request');
+    record('Blocked cross-origin request');
     return route.abort();
   });
-  await context.routeWebSocket('**/*', socket => socket.close());
+  await context.routeWebSocket('**/*', socket => {
+    record('Blocked WebSocket connection');
+    return socket.close();
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(plan.timeoutMs ?? 1500);
-  page.on('pageerror', e => errors.push('Exception: ' + e.message.slice(0, 128)));
-  page.on('console', msg => {
-    if (msg.type() === 'error') errors.push('Console: ' + msg.text().slice(0, 128));
+  page.on('popup', popup => {
+    record('Blocked popup window');
+    popup.close().catch(() => record('Could not close popup'));
   });
-  page.on('requestfailed', r => errors.push('Failed request: ' + r.failure()?.errorText));
+  page.on('framenavigated', frame => {
+    if (frame === page.mainFrame() && new URL(frame.url()).origin !== origin) {
+      record('Navigation left the assigned website origin');
+    }
+  });
+  page.on('pageerror', e => record('Exception: ' + e.message));
+  page.on('console', msg => {
+    if (msg.type() === 'error') record('Console: ' + msg.text());
+  });
+  page.on('requestfailed', r => record('Failed request: ' + r.failure()?.errorText));
   page.on('response', response => {
-    if (response.status() >= 400) errors.push('Request returned HTTP ' + response.status());
+    if (response.status() >= 400) record('Request returned HTTP ' + response.status());
   });
   await context.tracing.start({ snapshots: true, screenshots: false, sources: false });
   const steps = await perform(page, plan.journey, origin, errors);
