@@ -192,7 +192,7 @@ class IsolationTest(unittest.TestCase):
         archive = pack([("repo/server.mjs", "unselected"), ("repo/src/a/server.mjs", "a"),
                         ("repo/src/b/server.mjs", "b")], comment=b"a" * 40)
         ingest.return_value = (archive, "digest")
-        service.side_effect = lambda job, root: contextlib.nullcontext(root.name)
+        service.side_effect = lambda job, root, bearer: contextlib.nullcontext(root.name)
         with tempfile.TemporaryDirectory() as tmp:
             request = Path(tmp) / "request.json"
             request.write_text(json.dumps({

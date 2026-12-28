@@ -17,39 +17,75 @@ GITHUB = {
 }
 
 
-def bundle(kind, work):
-    source = Path("examples") / ("api-" + kind)
+def bundle(kind, work, *, protected=False):
+    source = (Path(__file__).with_name("protected.mjs") if protected else
+              Path("examples") / ("api-" + kind) / "server.mjs")
     path = work / (kind + ".zip")
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.write(source / "server.mjs", arcname="server.mjs")
+        archive.write(source, arcname="server.mjs")
     return path
 
 
-def smoke(binary, github):
+def compare(binary, work, sources, manifest, expected):
+    request = work / "request.json"
+    request.write_text(json.dumps({
+        "kind": "api", "project": "Import smoke", "manifest": manifest, **sources
+    }))
+    comparison = subprocess.run([
+        binary, "compare", "--request", str(request),
+        "--trusted-imports", "--state", str(work / "state")
+    ], capture_output=True, text=True, timeout=210)
+    if comparison.returncode != expected:
+        # Never echo raw reports, HTTP responses or subprocess diagnostics.
+        raise RuntimeError(f"Expected exit {expected}, received {comparison.returncode}")
+    run = json.loads(comparison.stdout)
+    stages = {stage["name"]: stage["status"] for stage in run["stages"]}
+    for name in ("Import configuration", "Source intake", "Archive extraction", "Isolated startup"):
+        if stages.get(name) != "PASS":
+            raise RuntimeError(f"Import stage {name} failed: {stages}")
+    return run
+
+
+def auth_smoke(binary, work, sources):
+    for authenticated in (False, True):
+        status = 200 if authenticated else 401
+        # The anonymous run tests 401 as the expected functional result.
+        # Readiness and latency probes must always return 2xx.
+        probe = "/protected" if authenticated else "/health"
+        manifest = {
+            "version": 1, "kind": "api", "readyPath": probe,
+            "tests": [{"name": "Private resource", "path": "/protected",
+                       "status": status, "body": {"granted": authenticated}}],
+            "performance": {"path": probe, "count": 20, "rps": 10, "maxP95IncreaseMs": 1500},
+        }
+        if authenticated:
+            manifest["authentication"] = "job-bearer"
+        run = compare(binary, work, sources, manifest, expected=0)
+        checks = [c for c in run["checks"] if c["category"] == "api"]
+        if run["status"] != "PASS" or len(checks) != 1 or checks[0]["status"] != "PASS":
+            raise RuntimeError(f"Missing successful HTTP {status} assertions")
+        for side in ("baseline", "candidate"):
+            evidence = checks[0][side]
+            if evidence["status"] != status or evidence["body"] != {"granted": authenticated}:
+                raise RuntimeError(f"{side} did not provide expected authorization evidence")
+            if run["metrics"][side]["errors"] or run["metrics"][side]["count"] != 20:
+                raise RuntimeError(f"{side} did not complete the protected workload")
+    print("Both APIs rejected anonymous requests and accepted the job credential.")
+
+
+def smoke(binary, github, auth):
     subprocess.run([sys.executable, "adapters/run.py", "--probe"], check=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        request = work / "request.json"
         sources = GITHUB if github else {
             "scenario": "zip",
-            "baselinePath": str(bundle("baseline", work)),
-            "candidatePath": str(bundle("candidate", work)),
+            "baselinePath": str(bundle("baseline", work, protected=auth)),
+            "candidatePath": str(bundle("candidate", work, protected=auth)),
         }
+        if auth:
+            return auth_smoke(binary, work, sources)
         manifest = json.loads(Path("examples/api-baseline/checkit.json").read_text())
-        request.write_text(json.dumps({
-            "kind": "api", "project": "Import smoke", "manifest": manifest, **sources
-        }))
-        comparison = subprocess.run([
-            binary, "compare", "--request", str(request),
-            "--trusted-imports", "--state", str(work / "state")
-        ], capture_output=True, text=True, timeout=210)
-        if comparison.returncode != 1:
-            raise RuntimeError(f"Expected a real regression: {comparison.stderr} {comparison.stdout}")
-        run = json.loads(comparison.stdout)
-        stages = {stage["name"]: stage["status"] for stage in run["stages"]}
-        for name in ("Import configuration", "Source intake", "Archive extraction", "Isolated startup"):
-            if stages.get(name) != "PASS":
-                raise RuntimeError(f"Import stage {name} failed: {stages}")
+        run = compare(binary, work, sources, manifest, expected=1)
         if github:
             message = next(stage["message"] for stage in run["stages"]
                            if stage["name"] == "Archive extraction")
@@ -71,7 +107,10 @@ def smoke(binary, github):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", default="./build/checkit")
-    parser.add_argument("--github", action="store_true",
-                        help="Use two pinned public GitHub snapshots instead of local ZIPs")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--github", action="store_true",
+                      help="Use two pinned public GitHub snapshots instead of local ZIPs")
+    mode.add_argument("--auth", action="store_true",
+                      help="Compare private API ZIPs anonymously and with job authentication")
     args = parser.parse_args()
-    smoke(args.binary, args.github)
+    smoke(args.binary, args.github, args.auth)

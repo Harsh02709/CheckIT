@@ -4,13 +4,14 @@ from contextlib import contextmanager, ExitStack
 import json
 import os
 from pathlib import Path
+import secrets
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 
-from sandbox import cleanup, guard_check, probe, service
+from sandbox import BEARER_NAME, cleanup, guard_check, probe, service
 from sources import check_root_name, extract, ingest, ImportFailure
 
 
@@ -62,15 +63,19 @@ def stage(name):
     emit("PASS", " · ".join(notes))
 
 
-def validate(request_file, request, urls):
+def validate(request_file, request, urls, bearer=None):
     test = {name: request[name] for name in ("kind", "project", "scenario", "manifest", "id")}
     test["urls"] = urls
     with request_file.open("x") as dest:
         json.dump(test, dest)
+    env = {"PATH": os.environ["PATH"]}
+    if bearer is not None:
+        env[BEARER_NAME] = bearer
     try:
         subprocess.run(
             ["node", "runners/run.mjs", request_file], check=True, timeout=80,
-            env={"PATH": os.environ["PATH"]}, stdin=subprocess.DEVNULL,
+            env=env, stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL if bearer is not None else None,
         )
     except subprocess.TimeoutExpired as exc:
         raise ImportFailure("Imported comparison timed out") from exc
@@ -119,10 +124,13 @@ def run(path):
         with stage("Isolated startup") as notes:
             stack.callback(cleanup, job)
             guard_check(job)
-            urls = [stack.enter_context(service(job, dest)) for dest in roots]
+            bearer = None
+            if request["manifest"].get("authentication") == "job-bearer":
+                bearer = secrets.token_urlsafe(32)
+            urls = [stack.enter_context(service(job, dest, bearer)) for dest in roots]
             notes.append("Started two disposable Node runtimes. Readiness checked separately")
 
-        validate(root / "validation.json", request, urls)
+        validate(root / "validation.json", request, urls, bearer)
 
 
 def interrupted(*_):
