@@ -124,6 +124,82 @@ void scorecard() {
   rejects([&] { decision(broken); });
   rejects([&] { stage(job, job.at("stages")[0]); });
 }
+void browser_evidence() {
+  // Exercise both verdicts with the captured Chromium PNGs and Playwright ZIPs.
+  auto root = fs::path(__FILE__).parent_path().parent_path().parent_path();
+  auto archive = Json::parse(read(root / "reports/runs.json", 32u << 20));
+  Json control, regression;
+  for (auto &run : archive) {
+    if (run.at("kind") != "web")
+      continue;
+    // Early recordings predate explicit per-category indices.
+    Json next = Json::object();
+    for (auto &check : run.at("checks")) {
+      auto category = check.at("category").get<std::string>();
+      size_t index = next.value(category, size_t{0});
+      if (!check.contains("index"))
+        check["index"] = index;
+      next[category] = index + 1;
+    }
+    (run.at("scenario") == "control" ? control : regression) = run;
+  }
+  expect(decision(control) == "PASS", "Recorded browser control");
+  expect(decision(regression) == "FAIL", "Recorded browser regression");
+
+  auto check = [](Json &run, const char *category) -> Json & {
+    for (auto &item : run.at("checks"))
+      if (item.at("category") == category && item.at("index") == 0)
+        return item;
+    throw std::runtime_error("Missing recorded check");
+  };
+  auto change = [&](Json &field, Json value) {
+    auto old = std::move(field);
+    field = std::move(value);
+    rejects([&] { decision(control); });
+    field = std::move(old);
+  };
+
+  auto &browser = check(control, "browser");
+  auto &steps = browser.at("candidate").at("steps");
+  change(steps.at(0).at("selector"), "#another");
+  change(steps.at(0).at("actual"), "Wrong heading");
+  change(steps.at(0).at("expected"), "Wrong heading");
+  change(steps.at(1).at("clicked"), false);
+  change(steps, Json::array());
+  auto &trace = browser.at("traces").at("baseline");
+  auto zip = trace.get<std::string>();
+  change(trace, "data:application/zip;base64,UEsDBA==");
+  change(trace, zip.substr(0, zip.size() - 4));
+  change(trace, zip.replace(50, 1, "!"));
+
+  auto &scan = check(control, "accessibility").at("candidate");
+  change(scan.at("passed"), 0);
+  change(scan.at("incomplete"), nullptr);
+  auto &violations =
+      check(regression, "accessibility").at("candidate").at("violations");
+  change(scan.at("violations"), violations);
+  violations.at(0).at("id") = "unrelated";
+  rejects([&] { decision(regression); });
+
+  auto &visual = check(control, "visual");
+  auto &image = visual.at("candidate");
+  auto png = image.get<std::string>();
+  change(image, "data:image/png;base64,iVBORw0KGgo=");
+  change(image, png.substr(0, png.size() - 4));
+  change(image, png + std::string(540000, 'A'));
+  change(image, png.replace(70, 1, "="));
+  change(control.at("manifest").at("viewports").at(0).at("width"), 800);
+  change(visual.at("changedPixels"), -1);
+  change(visual.at("changedPixels"), 1);
+  change(visual.at("changedPercent"), 0.1);
+  auto &viewport = control.at("manifest").at("viewports").at(0);
+  auto pixels = viewport.at("width").get<int>() * viewport.at("height").get<int>();
+  change(visual.at("changedPixels"), pixels + 1);
+
+  // A measured visual change alone remains advisory.
+  visual = check(regression, "visual");
+  expect(decision(control) == "PASS", "Visual-only findings are advisory");
+}
 void workers() {
   auto ignore = [](auto &) {};
   rejects([&] { supervise({{"sleep", "10"}, 30ms}, false, ignore); });
@@ -172,6 +248,7 @@ int main() {
   try {
     inputs();
     scorecard();
+    browser_evidence();
     workers();
     storage();
   } catch (const std::exception &e) {

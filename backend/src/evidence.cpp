@@ -1,3 +1,4 @@
+#include "artifact.hpp"
 #include "checkit.hpp"
 #include <algorithm>
 #include <set>
@@ -7,10 +8,6 @@ namespace {
 void require(bool ok, const std::string &what) {
   if (!ok)
     throw std::runtime_error("Missing or invalid evidence: " + what);
-}
-bool data(const Json &item, const char *key, const char *prefix) {
-  return item.contains(key) && item.at(key).is_string() &&
-         item.at(key).get_ref<const std::string &>().starts_with(prefix);
 }
 // An index identifies the planned test or viewport, even if names coincide.
 using Coverage = std::set<std::pair<std::string, size_t>>;
@@ -53,48 +50,107 @@ Coverage expected(const Json &run, std::set<std::string> &required) {
   return keys;
 }
 
+void verifyJourney(const Json &obs, const Json &actions) {
+  auto &steps = obs.at("steps");
+  bool passed = obs.at("errors").empty();
+  require(steps.is_array() && actions.is_array() && !actions.empty() &&
+              steps.size() <= actions.size() &&
+              (!passed || steps.size() == actions.size()),
+          "journey steps");
+  for (size_t i = 0; i < steps.size(); ++i) {
+    auto &step = steps[i];
+    auto &action = actions[i];
+    require(step.at("selector") == action.at("selector"), "journey selector");
+    if (action.contains("click"))
+      require(step.at("clicked") == true, "journey click");
+    else if (action.contains("fill"))
+      require(step.at("filled") == true, "journey input");
+    else {
+      auto &expected = action.at("text").get_ref<const std::string &>();
+      auto &actual = step.at("actual").get_ref<const std::string &>();
+      // The runner records normalized visible text for successful assertions.
+      require(step.at("expected") == expected && (!passed || actual == expected),
+              "journey text assertion");
+    }
+  }
+}
+
+void verifyAccessibility(const Json &obs) {
+  auto &issues = obs.at("violations");
+  auto &errors = obs.at("errors");
+  require(obs.at("passed").is_number_integer() && obs.at("passed") > 0 &&
+              issues.is_array() && issues.size() == errors.size() &&
+              obs.at("incomplete").is_array(),
+          "accessibility scan");
+  for (auto &id : obs.at("incomplete"))
+    require(id.is_string() && !id.get_ref<const std::string &>().empty(),
+            "incomplete accessibility rule");
+  for (size_t i = 0; i < issues.size(); ++i) {
+    auto &issue = issues[i];
+    auto &impact = issue.at("impact");
+    require(issue.at("id") == errors[i] &&
+                issue.at("count").is_number_integer() && issue.at("count") > 0 &&
+                (impact.is_null() || impact == "minor" || impact == "moderate" ||
+                 impact == "serious" || impact == "critical"),
+            "accessibility violation");
+  }
+}
+
+void verifyVisual(const Json &item, const Json &plan, size_t index) {
+  auto &viewport = plan.at("viewports").at(index);
+  auto &width = viewport.at("width");
+  auto &height = viewport.at("height");
+  require(width.is_number_integer() && width >= 320 && width <= 1600 &&
+              height.is_number_integer() && height >= 300 && height <= 1000,
+          "viewport dimensions");
+  auto w = width.get<uint32_t>(), h = height.get<uint32_t>();
+  for (auto side : {"baseline", "candidate"})
+    require(artifact::screenshot(item.at(side).get_ref<const std::string &>(),
+                                 w, h),
+            "PNG screenshot for planned viewport");
+  auto &pixels = item.at("changedPixels");
+  require(pixels.is_number_integer() && pixels >= 0 && pixels <= w * h,
+          "changed pixel count");
+  double percent = 100.0 * pixels.get<uint32_t>() / (w * h);
+  require(item.at("changedPercent").is_number() &&
+              item.at("changedPercent") == percent,
+          "pixel difference percentage");
+  require(item.at("status") ==
+              (percent > plan.at("maxChangedPercent") ? "FAIL" : "PASS"),
+          "visual finding");
+}
+
 void verifyObservation(const Json &item, const Json &plan, size_t index) {
   auto category = item.at("category");
+  if (category == "visual")
+    return verifyVisual(item, plan, index);
   for (auto side : {"baseline", "candidate"}) {
     require(item.contains(side) && !item.at(side).is_null(),
             "paired observations");
     auto &obs = item.at(side);
-    if (category == "visual") {
-      require(data(item, side, "data:image/png;base64,iVBOR"),
-              "PNG screenshot");
-      continue;
-    }
     if (category == "performance")
       continue;
     require(obs.at("errors").is_array(), "assertion outcome");
-    if (category == "browser")
-      require(data(item.at("traces"), side, "data:application/zip;base64,UEs"),
-              "browser trace");
+    for (auto &error : obs.at("errors"))
+      require(error.is_string() && !error.get_ref<const std::string &>().empty(),
+              "assertion diagnostic");
+    if (category == "browser") {
+      auto &trace = item.at("traces").at(side).get_ref<const std::string &>();
+      require(artifact::trace(trace), "browser trace archive");
+      verifyJourney(obs, plan.at("journey").at("steps"));
+    } else if (category == "accessibility")
+      verifyAccessibility(obs);
     if (!obs.at("errors").empty())
       continue;
     if (category == "api")
       require(obs.at("status") == plan.at("tests").at(index).at("status") &&
                   obs.contains("body"),
               "API response");
-    else if (category == "browser")
-      require(obs.at("steps").size() == plan.at("journey").at("steps").size(),
-              "journey steps");
-    else if (category == "accessibility")
-      require(obs.at("passed").is_number_integer() && obs.at("passed") > 0 &&
-                  obs.at("violations").empty(),
-              "accessibility scan");
     else if (category == "contract")
       require(obs.at("types").is_object() && obs.at("openapi").is_boolean(),
               "contract observation");
   }
-  if (category == "visual") {
-    auto &percent = item.at("changedPercent");
-    require(percent.is_number() && percent >= 0 && percent <= 100,
-            "pixel difference");
-    require(item.at("status") ==
-                (percent > plan.at("maxChangedPercent") ? "FAIL" : "PASS"),
-            "visual finding");
-  } else if (category != "performance") {
+  if (category != "performance") {
     auto outcome = !item.at("baseline").at("errors").empty()    ? "INCONCLUSIVE"
                    : !item.at("candidate").at("errors").empty() ? "FAIL"
                                                                 : "PASS";
