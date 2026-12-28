@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 
+import web
 from sandbox import BEARER_NAME, cleanup, guard_check, probe, service
 from sources import check_root_name, extract, ingest, ImportFailure
 
@@ -20,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import { validatePlan } from './runners/plan.mjs';
 
 try {
-  validatePlan(JSON.parse(readFileSync(0, 'utf8')), 'api');
+  validatePlan(JSON.parse(readFileSync(0, 'utf8')), process.argv[1]);
 } catch (error) {
   process.stdout.write(String(error.message).slice(0, 240));
   process.exitCode = 2;
@@ -28,18 +29,18 @@ try {
 """
 
 
-def check_plan(manifest):
+def check_plan(manifest, kind="api"):
     """Use the runner's exact schema and constraints before any source is run."""
     try:
         result = subprocess.run(
-            ["node", "--input-type=module", "-e", CHECK_PLAN],
+            ["node", "--input-type=module", "-e", CHECK_PLAN, kind],
             input=json.dumps(manifest), text=True, capture_output=True,
             env={"PATH": os.environ["PATH"]}, timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ImportFailure("Cannot launch the manifest validator") from exc
     if result.returncode == 2 and result.stdout:
-        raise ImportFailure("Invalid API plan: " + " ".join(result.stdout.split())[:240])
+        raise ImportFailure(f"Invalid {kind.upper()} plan: " + " ".join(result.stdout.split())[:240])
     if result.returncode:
         raise ImportFailure("Manifest validator failed. Install the runner dependencies")
 
@@ -87,18 +88,23 @@ def run(path):
     job = path.parent
     with stage("Import configuration") as notes:
         request = json.loads(path.read_text())
-        if request["kind"] != "api" or not isinstance(request.get("manifest"), dict):
-            raise ImportFailure("Imports require an API manifest. Browser imports are disabled")
+        kind = request["kind"]
+        if kind not in ("api", "web") or not isinstance(request.get("manifest"), dict):
+            raise ImportFailure("An API or website manifest is required")
+        website = kind == "web"
         for key in ("baselineRoot", "candidateRoot"):
             if key in request:
                 if request["scenario"] != "github":
                     raise ImportFailure("Only GitHub snapshots support project directories")
                 check_root_name(request[key])
-        check_plan(request["manifest"])
-        notes.append("Validated API manifest before source preparation")
+        check_plan(request["manifest"], kind)
+        notes.append(f"Validated {kind.upper()} manifest before source preparation")
 
     with stage("Source intake") as notes:
-        probe()
+        if website:
+            probe(web.IMAGE)
+        else:
+            probe()
         payloads = []
         for side in ["baseline", "candidate"]:
             payload, digest = ingest(request, side)
@@ -115,14 +121,21 @@ def run(path):
                 subdir = request.get(side + "Root")
                 commit, project = extract(
                     source, root / side, github=request["scenario"] == "github",
-                    ref=request.get(side + "Ref", ""), subdir=subdir,
+                    ref=request.get(side + "Ref", ""), subdir=subdir, kind=kind,
                 )
                 roots.append(project)
                 note = f"{side} {commit or 'ZIP verified'}"
                 notes.append(f"{note} /{subdir}" if subdir else note)
 
+        stack.callback(cleanup, job)
+        if website:
+            with stage("Isolated startup") as notes:
+                cid = web.prepare(job, root, roots, request)
+                notes.append("Verified resource limits and prepared an offline browser container")
+            web.validate(cid)
+            return
+
         with stage("Isolated startup") as notes:
-            stack.callback(cleanup, job)
             guard_check(job)
             bearer = None
             if request["manifest"].get("authentication") == "job-bearer":
@@ -143,12 +156,14 @@ def main(arguments):
     try:
         if arguments == ["--probe"]:
             probe()
+        elif arguments == ["--probe-web"]:
+            probe(web.IMAGE)
         elif arguments[:1] == ["--cleanup"] and len(arguments) in (1, 2):
             cleanup(None if len(arguments) == 1 else Path(arguments[1]).absolute().parent)
         elif len(arguments) == 1:
             run(Path(arguments[0]).absolute())
         else:
-            raise ImportFailure("Expected request file, --probe or --cleanup [request-file]")
+            raise ImportFailure("Expected request file, --probe, --probe-web or --cleanup [request-file]")
     except ImportFailure as exc:
         print(str(exc), file=sys.stderr)
         return 1

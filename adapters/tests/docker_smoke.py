@@ -29,15 +29,19 @@ def bundle(kind, work, *, protected=False):
 def compare(binary, work, sources, manifest, expected):
     request = work / "request.json"
     request.write_text(json.dumps({
-        "kind": "api", "project": "Import smoke", "manifest": manifest, **sources
+        "kind": manifest["kind"], "project": "Import smoke", "manifest": manifest, **sources
     }))
     comparison = subprocess.run([
         binary, "compare", "--request", str(request),
-        "--trusted-imports", "--state", str(work / "state")
+        "--trusted-imports" if manifest["kind"] == "api" else "--trusted-web-imports",
+        "--state", str(work / "state")
     ], capture_output=True, text=True, timeout=210)
     if comparison.returncode != expected:
         # Never echo raw reports, HTTP responses or subprocess diagnostics.
-        raise RuntimeError(f"Expected exit {expected}, received {comparison.returncode}")
+        failed = "No run"
+        if comparison.stdout:
+            failed = [(s["name"], s["status"]) for s in json.loads(comparison.stdout)["stages"]]
+        raise RuntimeError(f"Expected exit {expected}, received {comparison.returncode}: {failed}")
     run = json.loads(comparison.stdout)
     stages = {stage["name"]: stage["status"] for stage in run["stages"]}
     for name in ("Import configuration", "Source intake", "Archive extraction", "Isolated startup"):

@@ -245,7 +245,7 @@ class IsolationTest(unittest.TestCase):
             ingest.assert_not_called()
 
     @patch("run.probe")
-    def test_reject_browser_imports(self, probe):
+    def test_reject_missing_browser_plan(self, probe):
         with tempfile.TemporaryDirectory() as tmp:
             request = Path(tmp) / "request.json"
             request.write_text(json.dumps({"kind": "web", "manifest": {}}))

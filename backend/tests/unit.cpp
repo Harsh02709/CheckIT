@@ -36,6 +36,17 @@ void inputs() {
               {"candidateRef", "release"},
               {"candidateRoot", "services/api"}});
   validate(req, true);
+  rejects([&] { validate(req, false, true); });
+  auto website = req;
+  website["kind"] = "web";
+  rejects([&] { validate(website, true, false); });
+  validate(website, false, true);
+  Json zip = {{"kind", "web"}, {"scenario", "zip"}, {"project", "Rail"},
+              {"manifest", Json::object()}};
+  rejects([&] { validate(zip, true, false); });
+  validate(zip, false, true);
+  zip["urls"] = Json::array();
+  rejects([&] { validate(zip, false, true); });
   for (auto invalid : {"/app", "../root", "sub/../../outer", "a\\b", ""}) {
     req["candidateRoot"] = invalid;
     rejects([&] { validate(req, true); });

@@ -48,10 +48,10 @@ async function perform(page, journey, origin, errors) {
         await locator.fill(action.fill);
         steps.push({ selector: action.selector, filled: true });
       } else {
-        const actual = await locator.innerText();
+        const actual = (await locator.innerText()).trim();
         const display = actual.length > 1024 ? actual.slice(0, 1024) + '… [truncated]' : actual;
         steps.push({ selector: action.selector, actual: display, expected: action.text });
-        if (actual.trim() !== action.text) errors.push(`Unexpected text at ${action.selector}`);
+        if (actual !== action.text) errors.push(`Unexpected text at ${action.selector}`);
       }
     } catch (error) {
       if (error.name !== 'TimeoutError') throw error;

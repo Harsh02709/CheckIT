@@ -54,16 +54,16 @@ def command(*args, timeout=8, bearer=None):
         raise ImportFailure(f"Local Docker {args[0]} failed or timed out") from exc
 
 
-def probe():
+def probe(image=IMAGE):
     # Fail closed even if an operator has supplied a remote Docker context.
     fmt = "{{.OSType}} {{.CgroupVersion}} {{.CgroupDriver}} {{.MemoryLimit}} {{.PidsLimit}}"
     response = command("info", "--format", fmt)
     if not re.fullmatch("linux 2 (systemd|cgroupfs) true true", response):
         raise ImportFailure("Docker requires Linux cgroup v2 with CPU, memory and PID limits")
     try:
-        command("image", "inspect", "--format", "{{.Id}}", IMAGE)
+        command("image", "inspect", "--format", "{{.Id}}", image)
     except ImportFailure as exc:
-        raise ImportFailure(f"Missing trusted runtime. Run docker pull {IMAGE}") from exc
+        raise ImportFailure(f"Missing trusted runtime. Run docker pull {image}") from exc
 
 
 def labels(job=None):

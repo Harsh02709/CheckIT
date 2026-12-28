@@ -33,6 +33,7 @@ class ControllerTest(unittest.TestCase):
                 health = self.api("/health", code=expected)
                 if expected == 200:
                     self.assertFalse(health["imports"])
+                    self.assertFalse(health["webImports"])
                 else:
                     self.assertIn("restart", health["error"])
                 return
@@ -74,6 +75,8 @@ class ControllerTest(unittest.TestCase):
         self.api("/runs", BASE, 403, Origin="https://example.org")
         self.api("/runs", code=403, Host="example.org")
         self.api("/runs", BASE | {"scenario": "github"}, 403)
+        for scenario in ("zip", "github"):
+            self.api("/runs", BASE | {"scenario": scenario, "kind": "web"}, 403)
         self.api("/runs/900", code=404)
         bad = self.api("/runs", BASE | {"manifest": {}}, 202)
         self.assertIn("Manifest", self.until(bad, "ERROR")["error"])

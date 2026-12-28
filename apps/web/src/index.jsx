@@ -119,6 +119,7 @@ function App() {
               <div><b>Appearance</b><button className="btn" onClick={switchTheme}>{palette}Use {theme === 'dark'?'light':'dark'} theme</button></div>
               <div><b>Data source</b><span>{__STATIC__ ? 'Bundled reports' : location.origin}</span></div>
               {!__STATIC__ && <div><b>Trusted API imports</b><p>{health?.imports ? 'Enabled' : health?.importsReason || 'Disabled — start with --trusted-imports'}</p></div>}
+              {!__STATIC__ && <div><b>Trusted website imports</b><p>{health?.webImports ? 'Enabled' : health?.webImportsReason || 'Disabled — start with --trusted-web-imports'}</p></div>}
               <div><b>Local installation</b><Install/></div>
             </section>
           </> : <Overview key={page} runs={runs} history={page==='history'}/>}

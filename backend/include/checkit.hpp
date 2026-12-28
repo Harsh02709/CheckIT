@@ -28,7 +28,7 @@ struct Problem : std::runtime_error {
 Json parse(const std::string &input, size_t limit = max_manifest);
 std::string read(const fs::path &, size_t limit);
 Json defaults(const std::string &kind);
-void validate(const Json &request, bool imports);
+void validate(const Json &request, bool imports, bool web_imports = false);
 std::string decision(const Json &run);
 void stage(Json &run, const Json &item);
 void interrupt(Json &run, std::string status, std::string message);
@@ -74,6 +74,9 @@ class Controller {
   bool imports = false;
   std::string reason =
       "Start with --trusted-imports after reviewing both sources.";
+  bool web_imports = false;
+  std::string web_reason =
+      "Start with --trusted-web-imports after reviewing both sites.";
   std::thread worker;
   void require_worker() const;
   void work();
@@ -81,7 +84,7 @@ class Controller {
   void persist(const Json &);
 
 public:
-  Controller(fs::path, bool enable_imports);
+  Controller(fs::path, bool enable_imports, bool enable_web_imports = false);
   ~Controller();
   Json health() const;
   Json submit(Json, const Upload & = {});

@@ -36,7 +36,7 @@ void cleanup(const fs::path &job) {
   fs::remove_all(job);
 }
 } // namespace
-Controller::Controller(fs::path dir, bool enable_imports)
+Controller::Controller(fs::path dir, bool enable_imports, bool enable_web_imports)
     : state(fs::absolute(dir)), db(state) {
   auto jobs = state / "jobs";
   if (fs::is_symlink(jobs))
@@ -61,16 +61,20 @@ Controller::Controller(fs::path dir, bool enable_imports)
       return;
     }
   }
-  if (enable_imports) {
+  auto probe = [](const char *option, bool &available, std::string &why) {
     try {
-      adapter("--probe");
-      imports = true;
-      reason.clear();
+      adapter(option);
+      available = true;
+      why.clear();
     } catch (const std::exception &e) {
-      reason = e.what();
-      log({{"event", "imports_disabled"}, {"reason", reason}});
+      why = e.what();
+      log({{"event", "imports_disabled"}, {"probe", option}, {"reason", why}});
     }
-  }
+  };
+  if (enable_imports)
+    probe("--probe", imports, reason);
+  if (enable_web_imports)
+    probe("--probe-web", web_imports, web_reason);
   worker = std::thread([this] { work(); });
 }
 Controller::~Controller() {
@@ -91,8 +95,10 @@ void Controller::require_worker() const {
 Json Controller::health() const {
   std::lock_guard lock(mutex);
   require_worker();
-  return {{"ok", true},   {"imports", imports}, {"importsReason", reason},
-          {"workers", 1}, {"queueLimit", 4},    {"retention", 20}};
+  return {{"ok", true},            {"imports", imports},
+          {"importsReason", reason}, {"webImports", web_imports},
+          {"webImportsReason", web_reason},
+          {"workers", 1}, {"queueLimit", 4}, {"retention", 20}};
 }
 Json Controller::get(Id n) {
   std::lock_guard lock(mutex);
@@ -115,7 +121,7 @@ Json Controller::wait(Id n) {
 Json Controller::submit(Json req, const Upload &files) {
   std::lock_guard lock(mutex);
   require_worker();
-  validate(req, imports);
+  validate(req, imports, web_imports);
   if (!req.contains("manifest"))
     req["manifest"] = defaults(req.at("kind"));
   if (req.at("scenario") == "zip") {

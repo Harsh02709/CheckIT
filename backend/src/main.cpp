@@ -9,7 +9,8 @@ int usage() {
                "  checkit serve [--port 3000]\n"
                "  checkit compare api|web control|regression\n"
                "  checkit compare --request FILE\n"
-               "Options: --state DIR (default .checkit), --trusted-imports\n";
+               "Options: --state DIR (default .checkit), --trusted-imports,\n"
+               "           --trusted-web-imports\n";
   return 2;
 }
 } // namespace
@@ -19,11 +20,13 @@ int main(int argc, char **argv) {
     std::vector<std::string> args;
     fs::path dir = ".checkit", file;
     int port = 3000;
-    bool imports = false;
+    bool imports = false, web_imports = false;
     for (int i = 1; i < argc; i++) {
       std::string arg = argv[i];
       if (arg == "--trusted-imports")
         imports = true;
+      else if (arg == "--trusted-web-imports")
+        web_imports = true;
       else if (arg == "--port" && i + 1 < argc)
         port = std::stoi(argv[++i]);
       else if (arg == "--state" && i + 1 < argc)
@@ -36,7 +39,7 @@ int main(int argc, char **argv) {
     if (args.empty() || port < 1024 || port > 65535)
       return usage();
     if (args[0] == "serve" && args.size() == 1) {
-      Controller controller(dir, imports);
+      Controller controller(dir, imports, web_imports);
       serve(controller, port);
       return 0;
     }
@@ -51,7 +54,8 @@ int main(int argc, char **argv) {
           {"scenario", args[2]}};
     } else if (args.size() == 1 && !file.empty()) {
       request = parse(read(file, max_manifest));
-      if (request.value("scenario", "") == "zip" && imports) {
+      if (request.value("scenario", "") == "zip" &&
+          (request.value("kind", "") == "web" ? web_imports : imports)) {
         files.baseline =
             read(request.at("baselinePath").get<std::string>(), max_upload);
         files.candidate =
@@ -61,7 +65,7 @@ int main(int argc, char **argv) {
       }
     } else
       return usage();
-    Controller controller(dir, imports);
+    Controller controller(dir, imports, web_imports);
     auto queued = controller.submit(request, files);
     auto report = controller.wait(queued.at("id"));
     std::cout << report.dump(2) << '\n';

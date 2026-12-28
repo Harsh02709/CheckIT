@@ -35,7 +35,7 @@ Json defaults(const std::string &kind) {
   return parse(
       read("examples/" + kind + "-baseline/checkit.json", max_manifest));
 }
-void validate(const Json &req, bool imports) {
+void validate(const Json &req, bool imports, bool web_imports) {
   if (!req.is_object())
     throw Problem(400, "Expected an object");
   auto field = [&](const char *name, size_t limit) {
@@ -53,8 +53,10 @@ void validate(const Json &req, bool imports) {
     throw Problem(400, "Expected api or web");
   std::set<std::string> allowed{"kind", "scenario", "project", "manifest"};
   if (scenario == "github" || scenario == "zip") {
-    if (!imports || kind != "api")
-      throw Problem(403, "Imports require authorized Docker API mode");
+    if (kind == "web" && !web_imports)
+      throw Problem(403, "Website imports require authorized browser isolation");
+    if (kind == "api" && !imports)
+      throw Problem(403, "API imports require authorized Docker API mode");
     if (!req.contains("manifest"))
       throw Problem(400, "A test manifest is required");
     if (scenario == "github") {

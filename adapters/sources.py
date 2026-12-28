@@ -95,10 +95,10 @@ def check_root_name(name):
             or name.count("/") >= 12
             or any(not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", part)
                    for part in name.split("/"))):
-        raise ImportFailure("Use a simple repository-relative API directory")
+        raise ImportFailure("Use a simple repository-relative project directory")
 
 
-def extract(payload, destination, github=False, ref="", subdir=None):
+def extract(payload, destination, github=False, ref="", subdir=None, kind="api"):
     """Validate the complete archive, then select the directory to mount."""
     if subdir is not None:
         if not github:
@@ -159,10 +159,12 @@ def extract(payload, destination, github=False, ref="", subdir=None):
             for part in subdir.split("/"):
                 project = project / part
                 if project.is_symlink() or not project.is_dir():
-                    raise ImportFailure("API directory not found in this GitHub snapshot")
-        entry = project / "server.mjs"
+                    raise ImportFailure("Project directory not found in this GitHub snapshot")
+        if kind not in ("api", "web"):
+            raise ImportFailure("Unknown project type")
+        entry = project / ("index.html" if kind == "web" else "server.mjs")
         if entry.is_symlink() or not entry.is_file():
-            raise ImportFailure("The API profile requires server.mjs at the project root")
+            raise ImportFailure(f"The {kind} profile requires {entry.name} at the project root")
         # Non-root container reads the mount. Parent stays private to the controller.
         for root, _, _ in os.walk(project):
             os.chmod(root, 0o755)

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Play, Globe2, Braces, Package, GitBranch, FileArchive } from 'lucide-react'
 import Plan from './plan'
 import { loadProjects, saveProject, removeProject } from './profiles'
-import { post, read, guide } from './data'
+import { post, read, repo } from './data'
 import { Alert, Title } from './ui'
 
 const sources = [
@@ -25,7 +25,9 @@ export default function Wizard({ health, refresh }) {
   const [source,setSource]=useState({})
   const custom = scenario==='zip' || scenario==='github'
   const example = kind==='api' ? 'Atlas' : 'Waypost'
-  const allowed = kind==='api' && health?.imports
+  const website = kind==='web'
+  const allowed = website ? health?.webImports : health?.imports
+  const blocked = website ? health?.webImportsReason : health?.importsReason
   const set = (key,value)=>setSource({...source,[key]:value})
   const projectName=project.trim()||example
   useEffect(()=>{
@@ -120,9 +122,10 @@ export default function Wizard({ health, refresh }) {
           <button key={key} type="button" disabled={index>1&&!allowed} aria-pressed={scenario===key} onClick={()=>{if(scenario!==key){choose(key);setSource({})}}}>
             <Icon/><div>{text}<small>{description}</small></div>
           </button>)}</div>
-        {!allowed && <p>{kind==='web' ? 'Website comparisons currently support the Waypost example only.' :
-          'API imports need Docker isolation and --trusted-imports. '+(health?.importsReason||'')}</p>}
-        {custom && <p>Provide a Node.js server.mjs listening on 0.0.0.0:3000 with built-in modules only. <a href={guide}>See requirements ↗</a></p>}
+        {!allowed && <p>Imports need local Docker isolation. {blocked || 'Check the controller in Settings.'}</p>}
+        {custom && <p>{website
+          ? 'Provide a prebuilt static site with index.html and local assets. No external network or server scripts.'
+          : 'Provide a Node.js server.mjs listening on port 3000 with built-in modules only.'} <a href={repo+'/blob/main/docs/IMPORTS.md'}>See requirements ↗</a></p>}
         {scenario==='github' && <>
           {['repository','baselineRef','candidateRef'].map((key,i)=><label key={key}>{['GitHub repository','Baseline ref','Candidate ref'][i]}<input required placeholder={['owner/repo','main','feature'][i]} value={source[key]||''} onChange={e=>set(key,e.target.value.trim())}/></label>)}
           <div className="pair">
@@ -131,14 +134,14 @@ export default function Wizard({ health, refresh }) {
                 <input maxLength={120} placeholder="Repository root" value={source[key]||''} onChange={e=>set(key,e.target.value.trim())}/>
               </label>)}
           </div>
-          <p>Choose the folder containing server.mjs. Leave both blank to test the root. Use full commit IDs to pin reviewed versions.</p>
+          <p>Choose the folder containing {website?'index.html':'server.mjs'}. Leave both blank to test the root. Use full commit IDs to pin reviewed versions.</p>
         </>}
         {scenario==='zip'  && <div className="pair">
           {['baseline','candidate'].map(key=><label key={key}>{key} ZIP<input type="file" required accept=".zip" onChange={e=>set(key,e.target.files[0])}/></label>)}
         </div>}
       </> : <>
         <h2>{project.trim()||example} · {sources.find(s=>s[0]===scenario)[1]}</h2>
-        <p>Set application paths, expected behavior and budgets in the JSON test plan. Do not enter secrets. <a href={guide}>Manifest guide ↗</a></p>
+        <p>Set application paths, expected behavior and budgets in the JSON test plan. Do not enter secrets. <a href={repo+'/blob/main/docs/MANIFEST.md'}>Manifest guide ↗</a></p>
         <Plan manifest={manifest} setManifest={setManifest}/>
         <div className="profile-edit">
           <div className="row">
@@ -147,7 +150,7 @@ export default function Wizard({ health, refresh }) {
           </div>
           <small>Optional. Store this name, source type and non-secret plan on this browser only. Files and repository details are never saved in the project.</small>
         </div>
-        {custom && <label className="ack"><input type="checkbox" required/>I reviewed both sources and authorize running them in local Docker containers.</label>}
+        {custom && <label className="ack"><input type="checkbox" required/>I reviewed both sources and authorize running them in isolated local Docker environments.</label>}
       </>}
       <Alert>{error}</Alert>
       <div className="row">
