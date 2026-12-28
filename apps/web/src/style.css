@@ -202,7 +202,6 @@ dialog input {flex:1}
 .stages>div {border-top:1px solid var(--line);padding:14px 0;font-size:13px}
 .stages>div:last-child {padding-bottom:0}
 .stages p {font-size:12px;margin-top:6px}
-.previous a {display:block;width:fit-content;margin-bottom:12px;overflow-wrap:anywhere}
 .pair {display:grid;grid-template-columns:1fr 1fr;gap:14px;min-width:0}
 .pair>* {min-width:0;overflow-wrap:anywhere}
 .evidence {margin:12px 0}

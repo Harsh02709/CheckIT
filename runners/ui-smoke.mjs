@@ -1,4 +1,5 @@
 // Exercise both builds from the repository root. Use disposable state for writes.
+import { checkHistory } from './history-smoke.mjs';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -73,6 +74,7 @@ try {
     await page.goto(url+'#/new');
     await page.getByText('Appearance',{exact:true}).waitFor();
     assert.equal(await page.locator('input[type=file],form').count(),0);
+    await checkHistory(page, url);
   }
   assert.deepEqual(errors,[]);
   console.log(live?'Local wizard, comparison and exports passed.':'Read-only Pages, responsive layout and PNG evidence passed.');
