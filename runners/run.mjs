@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { validatePlan } from './plan.mjs';
-import { ingest, prepare, ready } from './transport.mjs';
+import { ingest, prepare, ready, jobCredential } from './transport.mjs';
 import { functional, contracts } from './api.mjs';
 import { measure, budget } from './performance.mjs';
 
@@ -46,13 +46,14 @@ async function run(servers) {
     const config = Object.hasOwn(job, 'manifest') ? job.manifest : JSON.parse(await readFile(path));
     return { value: validatePlan(config, job.kind), message: 'Validated CheckIT manifest v1' };
   });
+  const bearer = jobCredential(plan, Boolean(inputs.urls));
   const origins = await stage('Preparation', async () => ({
-    value: await prepare(inputs, servers),
+    value: await prepare(inputs, servers, bearer),
     message: inputs.urls ? 'Connected to isolated services' : 'Prepared two dependency-free loopback servers',
   }));
   await stage('Readiness', async () => {
-    await Promise.all(origins.map(origin => ready(origin, plan)));
-    return { message: 'Both versions returned 2xx' };
+    await Promise.all(origins.map(origin => ready(origin, plan, bearer)));
+    return { message: bearer ? 'Both versions returned 2xx with job authentication' : 'Both versions returned 2xx' };
   });
 
   const checks = [];
@@ -62,7 +63,7 @@ async function run(servers) {
   };
 
   const api = plan.kind === 'api';
-  await add('Functional', api && (() => functional(plan, origins)));
+  await add('Functional', api && (() => functional(plan, origins, bearer)));
   const hasContract = api && (plan.openapi || plan.tests.some(t => t.required || t.optional));
   await add('Contract', hasContract && (() => contracts(plan, checks)));
 
@@ -81,7 +82,7 @@ async function run(servers) {
 
   let metrics;
   await add('Performance', async () => {
-    metrics = await measure(plan, origins);
+    metrics = await measure(plan, origins, bearer);
     return [budget(metrics, plan.performance)];
   });
   const result = await stage('Evidence', async () => {

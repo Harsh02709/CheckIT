@@ -1,6 +1,6 @@
 import { Agent, createServer, get } from 'node:http';
 import { once } from 'node:events';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import { inventory as baseline } from '../examples/api-baseline/server.mjs';
@@ -39,11 +39,28 @@ export async function ingest({kind, scenario, urls}) {
   return { sources, description: 'Bundled SHA-256 • ' + sources.map(s => s.digest).join(' / ') };
 }
 
-export async function prepare({ urls, sources }, servers) {
+// A disposable test credential belongs to exactly one comparison. Built-ins
+// never consume a bearer from the user's environment.
+export function jobCredential(plan, imported) {
+  if (plan.authentication !== 'job-bearer') return undefined;
+  const value = imported ? process.env.CHECKIT_TEST_BEARER : randomBytes(32).toString('base64url');
+  if (!value || !/^[A-Za-z0-9_-]{43}$/.test(value)) {
+    throw new Error('Missing disposable API credential');
+  }
+  return value;
+}
+
+export async function prepare({ urls, sources }, servers, bearer) {
   if (urls) return urls;
   const origins = [];
   for (const source of sources) {
-    const server = createServer(source.handler);
+    const server = createServer((req, res) => {
+      if (bearer && req.headers.authorization !== 'Bearer ' + bearer) {
+        res.writeHead(401, { 'content-type': 'application/json' }).end('{"error":"unauthorized"}');
+        return;
+      }
+      source.handler(req, res);
+    });
     servers.push(server);
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -55,13 +72,14 @@ export async function prepare({ urls, sources }, servers) {
 // One active socket per origin, reused across requests so the workload does not
 // repeatedly benchmark the isolated transport setup. No redirects or proxy bindings.
 const pool = new Agent({ keepAlive: true, maxSockets: 1, maxFreeSockets: 1, timeout: 3000 });
-export function request(origin, path, timeoutMs) {
+export function request(origin, path, timeoutMs, bearer) {
   const target = new URL(path, origin);
   if (target.origin !== origin || target.username || target.password) {
     throw new Error('Requested path leaves test origin');
   }
   return new Promise((resolve, reject) => {
     const req = get(target, {
+      headers: bearer ? { authorization: "Bearer " + bearer } : {},
       agent: pool, signal: AbortSignal.timeout(timeoutMs), maxHeaderSize: 16384,
     }, res => {
       const chunks = [];
@@ -75,20 +93,24 @@ export function request(origin, path, timeoutMs) {
           chunks.push(chunk);
         }
       });
-      res.on('end', () => resolve({
-        status: res.statusCode, contentType: res.headers['content-type'] ?? '',
-        text: Buffer.concat(chunks).toString('utf8'),
-      }));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        if (bearer && text.includes(bearer)) {
+          reject(new Error('Response echoed a disposable credential. Evidence discarded.'));
+          return;
+        }
+        resolve({ status: res.statusCode, contentType: res.headers['content-type'] ?? '', text });
+      });
     });
     req.on('error', reject);
   });
 }
 
-export async function ready(origin, plan) {
+export async function ready(origin, plan, bearer) {
   const deadline = performance.now() + 5000;
   while (performance.now() < deadline) {
     try {
-      const response = await request(origin, plan.readyPath, 1000);
+      const response = await request(origin, plan.readyPath, 1000, bearer);
       if (response.status >= 200 && response.status < 300) return;
     } catch (err) {
       if (!['ECONNREFUSED', 'ECONNRESET', 'ABORT_ERR'].includes(err.code)) throw err;

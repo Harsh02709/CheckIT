@@ -13,7 +13,7 @@ export function summarize(samples, errors) {
   };
 }
 
-async function sample(origin, config, timeout) {
+async function sample(origin, config, timeout, bearer) {
   const deadline = performance.now() + 8500;
   const samples = [];
   let errors = 0;
@@ -22,7 +22,7 @@ async function sample(origin, config, timeout) {
     const remaining = Math.floor(deadline - start);
     if (remaining < timeout) break;
     try {
-      const response = await request(origin, config.path, timeout);
+      const response = await request(origin, config.path, timeout, bearer);
       if (response.status < 200 || response.status >= 300) errors++;
     } catch (error) {
       if (!['ECONNREFUSED', 'ECONNRESET', 'ABORT_ERR'].includes(error.code)) throw error;
@@ -59,8 +59,8 @@ export function budget({ baseline, candidate }, config) {
   };
 }
 
-export async function measure(plan, origins) {
+export async function measure(plan, origins, bearer) {
   const [baseline, candidate] = await Promise.all(origins.map(origin =>
-    sample(origin, plan.performance, plan.timeoutMs ?? 1500)));
+    sample(origin, plan.performance, plan.timeoutMs ?? 1500, bearer)));
   return { baseline, candidate };
 }

@@ -28,7 +28,13 @@ Provide one to ten `tests`. Each requires a name, path, expected status and a JS
 | `optional` | Type assertions applied only if the field exists |
 | `openapi` | Top-level inline OpenAPI 3.1 response contract |
 
-Dotted paths support numeric array indices. Type names are object, array, integer, number, string, boolean and null. The supported OpenAPI subset is exact GET paths, explicit response codes and application/json schemas containing type, properties, required, items and boolean additionalProperties. Every declared response must correspond to a test. No external references, parameter resolution or arbitrary schema expressions are evaluated. See the example for nesting. Authenticated API checks are not supported. Use non-sensitive fixtures since response bodies are included verbatim in reports.
+Dotted paths support numeric array indices. Type names are object, array, integer, number, string, boolean and null. The supported OpenAPI subset is exact GET paths, explicit response codes and application/json schemas containing type, properties, required, items and boolean additionalProperties. Every declared response must correspond to a test. No external references, parameter resolution or arbitrary schema expressions are evaluated. See the example for nesting. Use non-sensitive fixtures since response bodies are included verbatim in reports.
+
+### Authentication
+
+Add `"authentication": "job-bearer"` to an API manifest to send a temporary bearer credential with readiness, functional and load requests. Both versions receive the same new credential for the comparison. The test inventory requires it in this mode. Imported applications can verify it against `CHECKIT_TEST_BEARER` inside the disposable container. A successful authorized call does not prove that an application rejects anonymous traffic. Test the unauthenticated case separately with an expected 401.
+
+No real service keys, passwords or personal tokens belong in a manifest. The runner rejects responses that directly echo the test credential. This protection cannot detect every transformation of a credential.
 
 ## Website checks
 

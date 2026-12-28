@@ -24,7 +24,7 @@ Run `python3 adapters/tests/docker_smoke.py` on a compatible Docker host with th
 
 The end-to-end examples cover paired HTTP handlers, two screen sizes, real screenshots and traces, failed assertions, advisory changes, axe findings, measured latency and error counts. The [recorded results](../reports/runs.json) include one passing control and one failing regression per application type.
 
-The supported local deployment is Linux. Local/private execution of additional projects is limited to reviewed, dependency-free Node APIs. Browser automation is limited to the bundled site. Arbitrary builds, hosted execution, external website imports, private GitHub authentication, general API authentication, arbitrary OpenAPI documents, image sources, remote execution and multi-user access are outside the verified scope. Every new execution profile needs its own positive control and regression test.
+The supported local deployment is Linux. Local/private execution of additional projects is limited to reviewed, dependency-free Node APIs. Browser automation is limited to the bundled site. Arbitrary builds, hosted execution, external website imports, private GitHub authentication, external identity providers and persistent API credentials, arbitrary OpenAPI documents, image sources, remote execution and multi-user access are outside the verified scope. Every new execution profile needs its own positive control and regression test.
 
 ## Refresh public evidence
 

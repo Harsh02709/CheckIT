@@ -20,6 +20,14 @@ function Fields({plan,change}) {
       <label>Readiness path<input required value={strings(plan.readyPath)} onChange={e=>set('readyPath',e.target.value)}/></label>
       <Budget label="Timeout (ms)" min={100} max={3000} value={plan.timeoutMs===undefined?1500:plan.timeoutMs} update={v=>set('timeoutMs',v)}/>
     </div>
+    {plan.kind==='api' && <section>
+      <label className="ack">
+        <input type="checkbox" checked={plan.authentication==='job-bearer'}
+          onChange={e=>set('authentication', e.target.checked ? 'job-bearer' : undefined)}/>
+        Use a temporary bearer token
+      </label>
+      <small>CheckIT creates one token per run. Imported services can read CHECKIT_TEST_BEARER to verify requests.</small>
+    </section>}
     {plan.kind==='api' && Array.isArray(plan.tests) && plan.tests.length<=10 &&
       <section className="test-list"><h3>GET requests</h3>
         {plan.tests.map((test,index)=>{

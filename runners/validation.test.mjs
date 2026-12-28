@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { PNG } from 'pngjs';
 import { validatePlan } from './plan.mjs';
-import { ingest, prepare, request, ready, validateOrigins } from './transport.mjs';
+import { ingest, prepare, request, ready, validateOrigins, jobCredential } from './transport.mjs';
 import { comparison, contracts, functional } from './api.mjs';
 import { budget, measure, summarize } from './performance.mjs';
 import { chromium } from 'playwright';
@@ -142,4 +142,35 @@ test('unavailable browser raises an error, produces no evidence and cleans up', 
     await session.close();
   }
   await assert.rejects(readFile(session.temp), { code: 'ENOENT' });
+});
+
+test('job bearer is fresh, protects both origins and never appears in observations', async t => {
+  const plan = validatePlan({ ...api, authentication: 'job-bearer' }, 'api');
+  assert.throws(() => validatePlan({ ...api, authentication: 'text' }, 'api'));
+  assert.throws(() => validatePlan({ ...web, authentication: 'job-bearer' }, 'web'));
+  const bearer = jobCredential(plan, false);
+  assert.notEqual(jobCredential(plan, false), bearer);
+  const inputs = await ingest({ kind: 'api', scenario: 'control' });
+  const servers = [];
+  t.after(() => servers.forEach(s => { s.close(); s.closeAllConnections(); }));
+  const origins = await prepare(inputs, servers, bearer);
+  for (const origin of origins) {
+    assert.equal((await request(origin, '/health', 1200)).status, 401);
+    await ready(origin, plan, bearer);
+  }
+  const results = await functional(plan, origins, bearer);
+  assert(results.every(check => check.status === 'PASS'));
+  assert(!JSON.stringify(results).includes(bearer));
+  const metrics = await measure({ ...plan, performance: { ...plan.performance, count: 2 } }, origins, bearer);
+  assert.equal(metrics.baseline.errors + metrics.candidate.errors, 0);
+});
+
+test('a reflected bearer is not recorded in a report', async t => {
+  const server = createServer((req, res) => res.end(req.headers.authorization));
+  server.listen(0, '127.0.0.1');
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const bearer = jobCredential({ authentication: 'job-bearer' }, false);
+  await assert.rejects(request(origin, '/', 1200, bearer), /Evidence discarded/);
 });

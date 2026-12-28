@@ -26,10 +26,10 @@ function matches(value, type) {
   return typeOf(value) === type || (type === 'number' && typeof value === 'number');
 }
 
-async function inspect(origin, test, timeout) {
+async function inspect(origin, test, timeout, bearer) {
   let response;
   try {
-    response = await request(origin, test.path, timeout);
+    response = await request(origin, test.path, timeout, bearer);
   } catch (error) {
     if (error.code === 'ABORT_ERR') return { errors: ['Request timeout'], status: null };
     throw error;
@@ -44,6 +44,9 @@ async function inspect(origin, test, timeout) {
   } catch {
     return { status, errors: [...errors, 'Expected a valid bounded JSON body'] };
   }
+  if (bearer && JSON.stringify(body).includes(bearer)) {
+    throw new Error('JSON contains a disposable credential. Evidence discarded.');
+  }
   if (!/^application\/json(?:;|$)/i.test(contentType)) errors.push('Expected application/json');
   if ('body' in test && !isDeepStrictEqual(test.body, body)) errors.push('Unexpected JSON body');
   for (const [field, expected] of Object.entries(test.fields ?? {})) {
@@ -52,10 +55,10 @@ async function inspect(origin, test, timeout) {
   return { status, body, errors };
 }
 
-export async function functional(plan, origins) {
+export async function functional(plan, origins, bearer) {
   const checks = [];
   for (const test of plan.tests) {
-    const sides = await Promise.all(origins.map(origin => inspect(origin, test, plan.timeoutMs ?? 1500)));
+    const sides = await Promise.all(origins.map(origin => inspect(origin, test, plan.timeoutMs ?? 1500, bearer)));
     checks.push(comparison('api', test.name, sides));
   }
   return checks;
