@@ -53,7 +53,8 @@ export default function Wizard({ health, refresh }) {
     choose(entry?.scenario||'regression')
     setManifest(entry ? JSON.stringify(entry.manifest,null,2) : '')
   }
-  function save() {
+  function save(event) {
+    if (!event.currentTarget.form.reportValidity()) return
     try {
       const values={project:projectName,kind,scenario,manifest:JSON.parse(manifest)}
       list(saveProject(values))
@@ -70,6 +71,7 @@ export default function Wizard({ health, refresh }) {
   async function launch(e) {
     e.preventDefault()
     warn('')
+    if (!health?.ok) return warn('Execution is unavailable until the controller recovers.')
     if (step===1) {
       savedAs('')
       if (custom && !allowed) return warn('Imports unavailable.')
@@ -156,7 +158,7 @@ export default function Wizard({ health, refresh }) {
       <div className="row">
         {step===2 && <button className="btn" type="button" disabled={busy} onClick={()=>{next(1);warn('')}}><ArrowLeft/>Back</button>}
         <div className="grow"/>
-        <button className="btn primary" disabled={(step===1&&!manifest)||busy} type="submit">{step===1 ? <>Configure tests <ArrowRight/></> : <><Play/>{busy?'Launching…':'Launch validation'}</>}</button>
+        <button className="btn primary" disabled={!health?.ok||(step===1&&!manifest)||busy} type="submit">{step===1 ? <>Configure tests <ArrowRight/></> : <><Play/>{busy?'Launching…':'Launch validation'}</>}</button>
       </div>
     </form>
   </>

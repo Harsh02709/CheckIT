@@ -1,4 +1,5 @@
 // Exercise both builds from the repository root. Use disposable state for writes.
+import { checkWebsitePlan } from './website-plan-smoke.mjs';
 import { checkHistory } from './history-smoke.mjs';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -55,6 +56,22 @@ try {
       if(format==='JSON') assert.equal(JSON.parse(output).status,'FAIL');
       else assert.match(output,/Shop test.*FAIL/);
     }
+    await checkWebsitePlan(page, url);
+    // Fail only health in this browser. The run and its history still come from SQLite.
+    await page.route('**/api/health', route => route.fulfill({
+      status: 503, json: {error: 'Worker stopped. Check local storage and restart.'}
+    }));
+    await page.goto(url + '#/history');
+    await page.reload();
+    await page.getByRole('alert').getByText(/Worker stopped/).waitFor();
+    await page.locator('.runs a.project').filter({hasText: 'Shop test'}).click();
+    await link('API diff').click();
+    await page.locator('.fields code').first().waitFor();
+    await link('New comparison').click();
+    assert(await button('Configure tests').isDisabled());
+    assert(errors.includes(url+'api/health'));
+    assert.deepEqual(errors.filter(entry => entry !== url+'api/health'), []);
+    errors.length=0;
   } else {
     if(!capture){
       await link('View live demo').click();

@@ -39,7 +39,7 @@ function Summary({run}) {
     </section>
   </div>
 }
-export default function Detail({run,tab='summary',refresh,runs}) {
+export default function Detail({run,tab='summary',refresh,runs,writable}) {
   const [full,show]=useState(null)
   const [error,warn]=useState('')
   const [retry,reload]=useState(0)
@@ -62,7 +62,7 @@ export default function Detail({run,tab='summary',refresh,runs}) {
     <a className="back" href="#/history"><ArrowLeft size={15}/>Run history</a>
     <Title title={run.project} subtitle={'#'+run.id+' · '+formatDate(run.createdAt)}>
       <div className="row"><Status status={run.status}/>
-        {!__STATIC__ && waiting && <button className="btn" onClick={cancel}><Square/>Cancel</button>}
+        {!__STATIC__ && writable && waiting && <button className="btn" onClick={cancel}><Square/>Cancel</button>}
       </div>
     </Title>
     <nav className="tabs run-tabs" aria-label="Run details">{tabs.map(([key,name])=><a href={'#/run/'+run.id+'/'+key} key={key} aria-current={key===tab?'page':undefined}>{name}</a>)}</nav>

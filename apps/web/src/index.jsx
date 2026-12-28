@@ -28,15 +28,21 @@ function App() {
     try {
       const [data, state] = __STATIC__
         ? [await read('./reports/runs.json'), null]
-        : await Promise.all([read('/api/runs'), read('/api/health')])
+        : await Promise.all([
+          read('/api/runs'),
+          read('/api/health').catch(e=>({ok:false, error:e.message}))
+        ])
       if (!Array.isArray(data)) throw Error('Unable to open the run archive.')
       if (request === sequence.current) {
         update(data)
         setHealth(state)
-        warn('')
+        warn(!__STATIC__ && !state?.ok ? (state?.error || 'Worker unavailable.') : '')
       }
     } catch (e) {
-      if(request === sequence.current) warn(e.message)
+      if(request === sequence.current) {
+        setHealth(null)
+        warn(e.message)
+      }
     }
   }, [])
   useEffect(() => {
@@ -95,7 +101,7 @@ function App() {
       <a href={guide}><BookOpen/>Documentation</a>
       <div className="profile">
         {__STATIC__ ? <Archive/> : <HardDrive/>}
-        <div><b>{__STATIC__ ? 'Demo workspace' : 'Local workspace'}</b><small>{__STATIC__ ? 'Read-only' : error ? 'Disconnected' : health?.ok ? 'Connected' : 'Connecting…'}</small></div>
+        <div><b>{__STATIC__ ? 'Demo workspace' : 'Local workspace'}</b><small>{__STATIC__ ? 'Read-only' : health?.ok ? 'Connected' : health ? 'Read-only' : error ? 'Disconnected' : 'Connecting…'}</small></div>
       </div>
     </aside>
     <div className="workspace">
@@ -111,15 +117,16 @@ function App() {
         {__STATIC__ && <div className="demo"><Archive/><span>Demo mode · Recorded runs only. Live comparisons require the local app.</span><a href={guide}>Setup guide ↗</a></div>}
         <Alert>{error && <span>{error} <button onClick={refresh}>Retry</button></span>}</Alert>
         {!runs ? (!error && <Empty>Loading workspace…</Empty>) :
-          page === 'run' ? (run ? <Detail key={id} run={run} tab={tab} refresh={refresh} runs={runs}/> : <Empty>Run unavailable. <a href="#/history">Open history</a></Empty>) :
+          page === 'run' ? (run ? <Detail key={id} run={run} tab={tab} refresh={refresh} runs={runs} writable={health?.ok}/> : <Empty>Run unavailable. <a href="#/history">Open history</a></Empty>) :
           page === 'new' && !__STATIC__ ? <Wizard health={health} refresh={refresh}/> :
           page === 'settings' || page === 'new' ? <>
             <Title title="Settings" subtitle="Workspace and display preferences"/>
             <section className="panel settings">
               <div><b>Appearance</b><button className="btn" onClick={switchTheme}>{palette}Use {theme === 'dark'?'light':'dark'} theme</button></div>
               <div><b>Data source</b><span>{__STATIC__ ? 'Bundled reports' : location.origin}</span></div>
-              {!__STATIC__ && <div><b>Trusted API imports</b><p>{health?.imports ? 'Enabled' : health?.importsReason || 'Disabled — start with --trusted-imports'}</p></div>}
-              {!__STATIC__ && <div><b>Trusted website imports</b><p>{health?.webImports ? 'Enabled' : health?.webImportsReason || 'Disabled — start with --trusted-web-imports'}</p></div>}
+              {!__STATIC__ && !health?.ok && <p>Execution is unavailable. Saved reports remain accessible.</p>}
+              {health?.ok && <div><b>Trusted API imports</b><p>{health?.imports ? 'Enabled' : health?.importsReason || 'Disabled — start with --trusted-imports'}</p></div>}
+              {health?.ok && <div><b>Trusted website imports</b><p>{health?.webImports ? 'Enabled' : health?.webImportsReason || 'Disabled — start with --trusted-web-imports'}</p></div>}
               <div><b>Local installation</b><Install/></div>
             </section>
           </> : <Overview key={page} runs={runs} history={page==='history'}/>}
