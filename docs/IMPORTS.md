@@ -1,18 +1,37 @@
-# Comparing trusted API projects
+# Comparing trusted projects
 
 CheckIT can compare two ZIPs or two refs of a public GitHub repository on a private Linux workstation. Imports are disabled by default. Only enable them for revisions you have reviewed and are authorized to run. Ordinary containers share a kernel with the host. They are unsuitable for hostile code or unreviewed pull requests.
 
-## Project profile
+## API profile
 
 Each version must contain `server.mjs` at the project root. The entry point runs in Node 22 with `PORT=3000` and working directory `/app`. Listen on `127.0.0.1` or `0.0.0.0`. Use built-in modules and relative source files. Package installation, dependency directories, Dockerfiles and custom build commands are unsupported. Prepare any build output yourself before packaging it. Uploaded code cannot specify commands or override the test harness.
 
-Supply an API [manifest](MANIFEST.md) as the request's `manifest` object. Keep it separate from the tested code so both sides are measured against the same expectations. The dashboard and CLI use the same adapter. Imported web pages are disabled until browser execution and network access can be isolated independently.
+Supply an API [manifest](MANIFEST.md) as the request's `manifest` object. Keep it separate from the tested code so both sides are measured against the same expectations. The dashboard and CLI use the same adapter. Enable this profile with `--trusted-imports`.
+
+## Static website profile
+
+Enable this profile separately with `--trusted-web-imports`. Package each **built** site with a root `index.html` and its local assets. Both sites use the same [website manifest](../examples/web-baseline/checkit.json). CheckIT serves exact file paths and directory indexes on two loopback ports inside the disposable browser container. It never executes build scripts, installs packages from either input or starts a server supplied by the site.
+
+Supported assets include HTML, CSS, JavaScript modules, JSON, common web images, fonts, text and web manifests. See the [extension list](../runners/static.mjs). Hidden files are ignored. The server supports GET and HEAD without a single-page app fallback. Use local assets only. External resources, frames, service workers and WebSockets are blocked. Keep readiness and performance responses under 32 KiB. Inline PNGs and repacked trace ZIPs are limited to 400 kB each. Exceeding a limit is an execution error.
+
+Use a Linux Docker host with the limits below. Install the pinned Playwright 1.66.1 runtime and run these checks from the source checkout after building. The smoke test submits a control pair and a regression pair from ZIP files, then compares the two reviewed GitHub versions of the booking page. For a local dashboard, use the last command. Both import flags can be specified together.
+
+```sh
+docker pull mcr.microsoft.com/playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+python3 adapters/run.py --probe-web
+python3 adapters/tests/website_smoke.py
+./build/checkit serve --trusted-web-imports
+```
+
+For the CLI, change the ZIP example below to use `"kind": "web"`, `examples/web-baseline/checkit.json` and `examples/web-{side}/index.html` stored as `index.html`. Use `--trusted-web-imports` on the comparison command. For the GitHub example select `examples/web-baseline` and `examples/web-candidate`.
+
+## Archive and repository limits
 
 ZIPs may use a single outer directory. Each ZIP is limited to 5 MiB compressed, 16 MiB expanded, 1,024 entries including implicit directories, 16 path components and 240 characters per path. Use normal files and directories with ASCII letters, digits, spaces or `_.@+()-`. Avoid duplicate names, including case variants, symbolic links, hidden credential files, `.git` and `node_modules`. Include only source needed to run the project. The importer rejects some common sensitive files but cannot identify arbitrary embedded secrets. File permissions from the archive are discarded. Only unencrypted stored and deflated entries are accepted.
 
 GitHub imports request ZIP snapshots directly from `https://codeload.github.com`. Only public repositories are supported. Enter `owner/repository` and two simple ref names such as `main`, `release/2.1`, `v2.1.0`, or full commit IDs. Prefer commit IDs for reproducibility. No Git hooks, submodules, LFS downloads, tokens, private repositories or arbitrary hosts. Redirects are refused. Check the resolved commits in **Archive extraction** and archive SHA-256 digests in **Source intake**. Hashes identify the bytes tested. They do not establish trust.
 
-To test a nested API, set optional `baselineRoot` and `candidateRoot` independently. Omit either field to select that repository root. Both archives undergo full validation and extraction. Only the selected directory, containing its own `server.mjs`, is mounted into each container. Use a relative path up to 120 characters with 1–12 slash-separated segments. Each segment starts with an ASCII letter, digit or underscore. Later characters can also include hyphens or single periods. Empty segments, consecutive periods and symbolic links are rejected.
+To test a nested project, set optional `baselineRoot` and `candidateRoot` independently. Omit either field to select that repository root. Both archives undergo full validation and extraction. Only the selected directory, containing its own `server.mjs` or `index.html`, is mounted into each container. Use a relative path up to 120 characters with 1–12 slash-separated segments. Each segment starts with an ASCII letter, digit or underscore. Later characters can also include hyphens or single periods. Empty segments, consecutive periods and symbolic links are rejected.
 
 ## Optional API authorization
 
@@ -20,7 +39,7 @@ Add `"authentication": "job-bearer"` to the API test plan when both applications
 
 Without this setting the adapter supplies no credential. Never enter a production token, set a host credential or add a secret file. The generated value is passed through process environments. It stays out of command arguments, request files and reports. The applications and administrators of the local Docker daemon can read it from the running containers. Use it only for these isolated tests and keep it out of response bodies, application logs and other systems.
 
-## Local requirements
+## Local requirements and API setup
 
 Use Python 3.10+ and a local Linux Docker Engine listening on `/var/run/docker.sock` with cgroup v2 and enforced CPU, memory, swap and process limits. Remote contexts and Docker Desktop path remapping are unsupported. Run the following in the checkout root after building CheckIT and installing the runner dependencies.
 
@@ -76,6 +95,8 @@ A detected regression exits with status 1. For a GitHub comparison keep `kind`, 
 ```
 
 ## Execution boundaries and recovery
+
+The website profile uses one network-disabled, read-only container with up to two CPUs, 1 GiB RAM, no swap, 256 processes or threads, 128 MiB shared memory and a 192 MiB temporary filesystem. It runs as UID 1000 with no capabilities and a 100-second in-container deadline. Only the selected site directories and a staged copy of the runner, its dependencies, schema and test plan are mounted read-only. No host ports are opened. Chromium uses separate contexts for the sites. Both versions share a kernel and the same container. Use only trusted sites with synthetic data.
 
 Each API receives its own non-root disposable container, a read-only source mount, half a CPU, 192 MiB RAM, no swap, up to 48 processes or threads and a 16 MiB temporary filesystem. The root filesystem is read-only. Linux capabilities are dropped. Docker logging and container networking are disabled. No Docker socket, cloud credentials, repository token or proxy credentials are mounted in the application. Keep the workstation private. Local users can reach the short-lived loopback endpoints during a run.
 

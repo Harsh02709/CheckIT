@@ -5,7 +5,8 @@ Use the same plan for both versions. A JSON plan describes assertions and a boun
 ## Execution profiles
 
 - **Built-in API** uses the reviewed Atlas HTTP handlers. The runner opens two ephemeral loopback listeners and hashes each source file for the activity log. The handlers require only Node built-ins.
-- **Built-in website** serves the reviewed Waypost pages locally. Chromium loads one clean context per version and viewport. Browser imports are disabled. The local browser runner is suitable only for these trusted fixtures.
+- **Built-in website** serves the reviewed Waypost pages locally. Chromium loads one clean context per version and viewport. The local browser runner is suitable only for these trusted fixtures.
+- **Imported website** serves prebuilt sites from read-only mounts inside an offline Playwright container. See [source profiles and limits](IMPORTS.md).
 - **Imported API** expects the source adapter to provision both services. The runner receives two controller-issued IPv4 loopback origins and never imports application code from either source. No arbitrary build or start instruction is supported.
 
 In a control comparison two instances of the same baseline run independently. Regression comparisons use the bundled candidate. Editing a fixture changes the comparison itself. Keep reviewed fixture source and validation code distinct from uploaded artifacts.

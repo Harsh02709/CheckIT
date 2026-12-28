@@ -2,13 +2,15 @@
 
 Compare a working release with a proposed change. CheckIT runs both versions against one test plan and shows the evidence behind a release decision.
 
-[**Download CheckIT for Linux (source ZIP)**](https://github.com/Harsh02709/CheckIT/archive/refs/heads/main.zip) · [View live demo](https://harsh02709.github.io/CheckIT/) · [Recorded comparisons](reports/runs.json) · [Build status](https://github.com/Harsh02709/CheckIT/actions)
+[**Download CheckIT for Linux x86-64**](docs/DOWNLOAD.md) · [Source ZIP](https://github.com/Harsh02709/CheckIT/archive/refs/heads/main.zip) · [View live demo](https://harsh02709.github.io/CheckIT/) · [Recorded comparisons](reports/runs.json) · [Build status](https://github.com/Harsh02709/CheckIT/actions)
 
 ![CheckIT dashboard showing four recorded release comparisons](reports/dashboard.png)
 
 ## Run locally
 
-Extract the download and open its root directory, or clone the repository.
+For the prebuilt app, follow the [download and startup instructions](docs/DOWNLOAD.md). Choose a successful [Linux package build](https://github.com/Harsh02709/CheckIT/actions/workflows/linux.yml) and download its artifact. Extract the package, verify the checksum, and run `./checkit`. Node.js is required. Website tests also need Chromium.
+
+To build from source, extract the source ZIP and open its root directory, or clone the repository.
 
 ```sh
 git clone https://github.com/Harsh02709/CheckIT.git
@@ -22,14 +24,14 @@ bash scripts/build.sh
 ./build/checkit serve
 ```
 
-Open **http://127.0.0.1:3000**. Choose **New comparison**, select **HTTP API** or **Website**, and start with a **Control example**. Review the plan and launch validation. Repeat with **Regression example**. Use **Report** to download self-contained HTML or JSON. Saved project plans stay in this browser. Completed runs and evidence live in the controller's SQLite database.
+Open **http://127.0.0.1:3000**. Choose **New comparison**, select **HTTP API** or **Website**, and start with a **Control example**. Review the plan and launch validation. Repeat with **Regression example**. Open **Compare runs** to see which checks changed and compare measured latency for matching plans. Use **Report** to download self-contained HTML or JSON. Saved project plans stay in this browser. Completed runs and evidence live in the controller's SQLite database.
 
 | Example | Control | Regression |
 | --- | --- | --- |
 | Atlas inventory API | Same handler on two ports | Item ID changes type, stock changes and the unknown-item error changes |
 | Railway booking website | Same page on two ports | Reservation text changes and contrast drops. Review the desktop and mobile screenshots |
 
-**Use only trusted, reviewed projects.** The default mode runs bundled fixtures. For your own API, see [ZIP and GitHub imports](docs/IMPORTS.md). This limited profile needs Docker with enforceable resource limits and a dependency-free Node `server.mjs`. Website imports are disabled. Never put credentials or personal data in manifests or responses. The [security model](docs/SECURITY.md) covers execution and storage.
+**Use only trusted, reviewed projects.** The default mode runs bundled fixtures. For your own project, see [ZIP and GitHub imports](docs/IMPORTS.md). The two opt-in Docker profiles support dependency-free Node APIs with `server.mjs` and prebuilt static sites with `index.html`. Both require enforceable resource limits. Never put credentials or personal data in manifests or responses. The [security model](docs/SECURITY.md) covers execution and storage.
 
 ## Command line
 

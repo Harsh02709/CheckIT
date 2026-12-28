@@ -3,6 +3,8 @@
 One C++ controller owns a private SQLite store. Requests are same-origin on loopback.
 GET /api/health returns {"ok":true,"imports":false}. GET /api/runs returns a JSON array of runs (latest first). GET /api/runs/:id returns one. POST /api/runs/:id/cancel requests cancellation. All writes require X-CheckIT: 1. Errors return {"error":"message"}.
 POST /api/runs accepts JSON {"project":"Atlas","kind":"api","scenario":"regression"} or scenario "control" to compare baseline with itself. Kind is "api" or "web". Optional "manifest" replaces the default test plan. GET /api/manifests/api and /api/manifests/web return the defaults.
+The controller reports independent `imports` and `webImports` flags and diagnostic strings `importsReason` and `webImportsReason`. Private imports require the flag for the requested kind and an explicit manifest. Use JSON with `scenario` set to `github` and the repository fields in [imports](IMPORTS.md), or a multipart request with a JSON `request` field containing `scenario` set to `zip` and two file fields named `baseline` and `candidate`. No local paths or origins are accepted over HTTP.
+
 Static builds read reports/runs.json with the same run array and all evidence inline.
 
 Run format (illustrative shape, durations in milliseconds):

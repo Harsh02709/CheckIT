@@ -10,11 +10,13 @@ bash scripts/test.sh
 ./build/checkit serve --port 3000
 ```
 
-Open the controller on IPv4 loopback. The same listener serves the production React bundle and API. A healthy instance answers `GET /api/health` with `ok` true. Check `imports` separately. The status endpoint cannot certify a particular input or browser run. Launch a control comparison for an end-to-end check.
+Open the controller on IPv4 loopback. The same listener serves the production React bundle and API. A healthy instance answers `GET /api/health` with `ok` true. Check `imports` for APIs and `webImports` for websites separately. The status endpoint cannot certify a particular input or browser run. Launch a control comparison for an end-to-end check.
 
-Leave the server in default mode unless you need [trusted API imports](IMPORTS.md). For imports, pull the documented runtime, verify the Docker smoke test, stop the controller and restart with `./build/checkit serve --trusted-imports`. Keep the controller on the host. Giving a web container the host Docker socket would extend the trust boundary.
+Leave the server in default mode unless you need [trusted imports](IMPORTS.md). For imports, pull the documented runtime, verify the Docker smoke test, stop the controller and restart with `./build/checkit serve --trusted-imports` for APIs or `./build/checkit serve --trusted-web-imports` for static sites. Keep the controller on the host. Giving a web container the host Docker socket would extend the trust boundary.
 
 Use a dedicated private directory for state. The default is `.checkit`. Close the controller before moving or backing up the directory. Preserve it across restarts. Inspect failed cleanup diagnostics before removing anything. Restart in the same checkout and state directory to recover interrupted jobs as ERROR and reclaim temporary files.
+
+For prebuilt binaries see [Linux package](DOWNLOAD.md).
 
 ## Public static site
 

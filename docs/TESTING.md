@@ -16,15 +16,15 @@ The scripts use separate build trees for the live application and static site. T
 | Node runner | Manifest constraints, GET timeout and response size, no redirects, typed contracts, OpenAPI subset, sample distributions, pixel changes, missing PNG and unavailable Chromium |
 | Python adapter | Corrupt and oversized input, unsafe archive entries, invalid or unavailable GitHub sources, preflight failure, resource controls, labelled cleanup and invalid plans |
 | React | Lint, report escaping, filters, project profiles, changes in nested fields |
-| Browser smoke | Local project save and launch, responsive static evidence, field diffs, metrics, HTML and JSON downloads, absence of API traffic and upload forms in the public viewer |
+| Browser smoke | Local project save and launch, responsive static evidence, field diffs, metrics, historical comparisons, HTML and JSON downloads, absence of API traffic and upload forms in the public viewer |
 
-Run `python3 adapters/tests/docker_smoke.py` on a compatible Docker host with the pinned runtime image. This exercises real extraction, application startup and comparison. It fails closed when resource controls are unavailable. See [imports](IMPORTS.md).
+Run `python3 adapters/tests/docker_smoke.py` on a compatible Docker host with the pinned runtime image. For static sites, pull the pinned browser image and run `python3 adapters/tests/website_smoke.py`. These checks exercise real extraction, application startup and comparison. Execution fails closed when resource controls are unavailable. See [imports](IMPORTS.md).
 
 ## Release coverage
 
 The end-to-end examples cover paired HTTP handlers, two screen sizes, real screenshots and traces, failed assertions, advisory changes, axe findings, measured latency and error counts. The [recorded results](../reports/runs.json) include one passing control and one failing regression per application type.
 
-The supported local deployment is Linux. Local/private execution of additional projects is limited to reviewed, dependency-free Node APIs. Browser automation is limited to the bundled site. Arbitrary builds, hosted execution, external website imports, private GitHub authentication, external identity providers and persistent API credentials, arbitrary OpenAPI documents, image sources, remote execution and multi-user access are outside the verified scope. Every new execution profile needs its own positive control and regression test.
+The supported local deployment is Linux. Local/private execution of additional projects is limited to reviewed, dependency-free Node APIs and prebuilt static sites. Arbitrary builds, hosted execution, server-rendered website imports, private GitHub authentication, external identity providers and persistent API credentials, arbitrary OpenAPI documents, image sources, remote execution and multi-user access are outside the verified scope. Every new execution profile needs its own positive control and regression test.
 
 ## Refresh public evidence
 

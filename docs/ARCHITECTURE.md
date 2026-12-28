@@ -10,8 +10,9 @@ Private workspace
                   bounded process supervisor
                      ├→ Node validation runner → bundled loopback services
                      │                          └→ Chromium + axe for pages
-                     └→ Python source adapter → isolated Docker pair
-                                      └→ same Node runner over loopback relays
+                     └→ Python source adapter
+                            ├→ isolated API pair → Node runner over loopback relays
+                            └→ offline Playwright container → runner + static sites
 
 Public Pages → React → recorded JSON + inline evidence
 ```
@@ -20,7 +21,7 @@ Public Pages → React → recorded JSON + inline evidence
 
 **One measured workload at a time.** A single worker serializes comparisons to reduce load interference. The next four jobs can wait. Admission beyond that returns HTTP 429. Each comparison exercises the same plan on both origins. The job worker is separate from the bounded HTTP pool.
 
-**Explicit source profiles.** The native controller owns the accepted envelope, filesystem paths, fixed executable names, deadline and final recommendation. The service rejects extra request keys. It passes no user-selected shell code to the host. The source adapter handles the small trusted Docker profile. The JS runner owns HTTP observations and browser automation so browser traces, screenshots, assertions and metrics share one result protocol. It starts two ephemeral services itself only for bundled, reviewed fixtures.
+**Explicit source profiles.** The native controller owns the accepted envelope, filesystem paths, fixed executable names, deadline and final recommendation. The service rejects extra request keys. It passes no user-selected shell code to the host. The source adapter handles the two trusted Docker profiles independently. The JS runner owns HTTP observations and browser automation so browser traces, screenshots, assertions and metrics share one result protocol. It starts two ephemeral services for bundled fixtures or, inside the website container, serves two read-only asset snapshots.
 
 **Write-through stage history.** Each accepted job starts QUEUED and transitions to RUNNING, then PASS, FAIL, ERROR, INCONCLUSIVE or CANCELLED. The controller replaces a RUNNING stage with its terminal event and stores the updated report before moving on. Repeated cancellation of a terminal job returns the existing record. An interrupted controller marks nonterminal jobs ERROR on restart. It never resumes unknown builds or retries submissions automatically. A file lock prevents two owners of one state directory.
 
