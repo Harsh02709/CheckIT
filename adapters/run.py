@@ -1,0 +1,110 @@
+"""Trusted imports. Invoked by the controller in a private per-job directory."""
+
+from contextlib import contextmanager, ExitStack
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+from sandbox import cleanup, guard_check, probe, service
+from sources import extract, ingest, ImportFailure
+
+
+@contextmanager
+def stage(name):
+    started = time.monotonic()
+
+    def emit(status, message):
+        elapsed = round((time.monotonic() - started) * 1000)
+        print(json.dumps({"stage": {"name": name, "message": message,
+                                   "durationMs": elapsed, "status": status}}), flush=True)
+
+    emit("RUNNING", "")
+    notes = []
+    try:
+        yield notes
+    except Exception as exc:
+        emit("ERROR", str(exc) if isinstance(exc, ImportFailure) else "Import failed")
+        raise
+    emit("PASS", " · ".join(notes))
+
+
+def validate(request_file, request, urls):
+    test = {name: request[name] for name in ("kind", "project", "scenario", "manifest", "id")}
+    test["urls"] = urls
+    with request_file.open("x") as dest:
+        json.dump(test, dest)
+    try:
+        subprocess.run(
+            ["node", "runners/run.mjs", request_file], check=True, timeout=80,
+            env={"PATH": os.environ["PATH"]}, stdin=subprocess.DEVNULL,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ImportFailure("Imported comparison timed out") from exc
+    except subprocess.CalledProcessError as exc:
+        raise ImportFailure("The comparison runner failed") from exc
+
+
+def run(path):
+    job = path.parent
+    with stage("Source intake") as notes:
+        request = json.loads(path.read_text())
+        if request["kind"] != "api" or not isinstance(request.get("manifest"), dict):
+            raise ImportFailure("Imports require an API manifest. Browser imports are disabled")
+        probe()
+        payloads = []
+        for side in ["baseline", "candidate"]:
+            payload, digest = ingest(request, side)
+            notes.append(f"{side} SHA-256 {digest}")
+            payloads.append(payload)
+
+    # The controller removes the job directory and repeats labelled cleanup
+    # after a hard interruption, when Python finally blocks cannot run.
+    with tempfile.TemporaryDirectory(dir=job) as directory, ExitStack() as stack:
+        root = Path(directory)
+        roots = [root / "baseline", root / "candidate"]
+        with stage("Archive extraction") as notes:
+            for source, destination in zip(payloads, roots):
+                commit = extract(source, destination, github=request["scenario"] == "github")
+                notes.append(f"{destination.name} {commit or 'ZIP verified'}")
+
+        with stage("Isolated startup") as notes:
+            stack.callback(cleanup, job)
+            guard_check(job)
+            urls = [stack.enter_context(service(job, dest)) for dest in roots]
+            notes.append("Started two disposable Node runtimes. Readiness checked separately")
+
+        validate(root / "validation.json", request, urls)
+
+
+def interrupted(*_):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    raise ImportFailure("Import interrupted")
+
+
+def main(arguments):
+    signal.signal(signal.SIGTERM, interrupted)
+    try:
+        if arguments == ["--probe"]:
+            probe()
+        elif arguments[:1] == ["--cleanup"] and len(arguments) in (1, 2):
+            cleanup(None if len(arguments) == 1 else Path(arguments[1]).absolute().parent)
+        elif len(arguments) == 1:
+            run(Path(arguments[0]).absolute())
+        else:
+            raise ImportFailure("Expected request file, --probe or --cleanup [request-file]")
+    except ImportFailure as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except (OSError, KeyError, TypeError, ValueError):
+        print("Invalid import request or workspace error", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
