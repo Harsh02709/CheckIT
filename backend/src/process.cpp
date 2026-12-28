@@ -55,6 +55,10 @@ void supervise(const Command &cmd, const std::atomic_bool &cancel,
   Pipe out, err;
   auto args = cmd.args;
   auto env = environment(cmd.adapter);
+  if (cmd.args.size() == 3 && cmd.args[1] == "runners/run.mjs") {
+    auto dir = fs::path(cmd.args[2]).parent_path();
+    env.push_back("TMPDIR=" + dir.string());
+  }
   auto argv = pointers(args), envp = pointers(env);
   const pid_t parent = getpid();
   pid_t pid = fork();

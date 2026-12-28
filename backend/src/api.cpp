@@ -34,7 +34,7 @@ Json submit(Controller &app, const Request &req) {
 } // namespace
 void serve(Controller &app, int port) {
   Server server;
-  server.new_task_queue = []() { return new ThreadPool(4, 4, 16); };
+  server.new_task_queue = []() { return new ThreadPool(8, 8, 16); };
   server.set_payload_max_length(max_upload * 2 + 128 * 1024);
   server.set_read_timeout(10, 0).set_write_timeout(15, 0);
   server.set_default_headers(

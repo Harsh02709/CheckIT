@@ -124,10 +124,8 @@ void Store::save(const Json &job) {
   auto summary = job;
   for (auto &item : summary.at("checks")) {
     item.erase("traces");
-    if (item.at("category") == "visual") {
-      item["baseline"] = nullptr;
-      item["candidate"] = nullptr;
-    }
+    item.erase("baseline");
+    item.erase("candidate");
   }
   s.body(3, summary);
   s.next();

@@ -48,6 +48,15 @@ void scorecard() {
                             {"p95", 1}};
   expect(decision(job) == "PASS", "Complete evidence");
   auto broken = job;
+  broken["scenario"] = "zip";
+  rejects([&] { decision(broken); });
+  broken = job;
+  broken["manifest"]["tests"][0]["optional"] = {{"id", "integer"}};
+  rejects([&] { decision(broken); });
+  broken = job;
+  broken["checks"][0].erase("candidate");
+  rejects([&] { decision(broken); });
+  broken = job;
   broken["stages"].erase(1);
   rejects([&] { decision(broken); });
   broken = job;

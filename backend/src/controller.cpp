@@ -47,6 +47,10 @@ Controller::Controller(fs::path dir, bool enable_imports)
     if (job.is_symlink() || !job.is_directory() ||
         name.find_first_not_of("0123456789") != std::string::npos)
       throw std::runtime_error("Unexpected entry in private jobs directory");
+    // Only reclaim an interrupted job known to this store.
+    auto id = std::stoll(name);
+    if (name != std::to_string(id) || !db.get(id).contains("id"))
+      throw std::runtime_error("Unknown job directory");
     cleanup(job.path());
   }
   if (enable_imports) {
@@ -115,8 +119,10 @@ Json Controller::submit(Json req, const Upload &files) {
               {"stages", Json::array()}});
   Id n = db.add(job);
   auto dir = state / "jobs" / std::to_string(n);
+  bool created = false;
   try {
-    if (!fs::create_directory(dir))
+    created = fs::create_directory(dir);
+    if (!created)
       throw std::runtime_error("Duplicate job directory");
     req["id"] = n;
     if (req.at("scenario") == "zip") {
@@ -130,7 +136,8 @@ Json Controller::submit(Json req, const Upload &files) {
   } catch (...) {
     interrupt(job, "ERROR", "Could not store job input");
     db.save(job);
-    fs::remove_all(dir);
+    if (created)
+      fs::remove_all(dir);
     throw;
   }
   ready.notify_all();

@@ -115,11 +115,30 @@ std::string decision(const Json &run) {
   auto &plan = run.at("manifest");
   std::set<std::string> required = {"Ingestion", "Configuration", "Preparation",
                                     "Readiness", "Performance",   "Evidence"};
+  if (run.value("scenario", "") == "github" ||
+      run.value("scenario", "") == "zip")
+    required.insert({"Import configuration", "Source intake",
+                     "Archive extraction", "Isolated startup"});
+  size_t contracts = 0;
   if (web)
     required.insert({"Browser", "Accessibility", "Visual"});
   else {
     required.insert("Functional");
-    if (plan.contains("openapi"))
+    for (auto &test : plan.at("tests")) {
+      bool typed = test.contains("required") || test.contains("optional");
+      if (plan.contains("openapi")) {
+        auto &paths = plan.at("openapi").at("paths");
+        auto path = test.at("path").get<std::string>();
+        typed |=
+            paths.contains(path) && paths.at(path)
+                                        .at("get")
+                                        .at("responses")
+                                        .contains(test.at("status").dump());
+      }
+      if (typed)
+        ++contracts;
+    }
+    if (contracts)
       required.insert("Contract");
   }
   for (auto &s : run.at("stages")) {
@@ -153,6 +172,10 @@ std::string decision(const Json &run) {
     }
     require(status == "PASS" || status == "FAIL" || status == "INCONCLUSIVE",
             "check status");
+    require(blocking == (category != "visual"), "required check policy");
+    for (auto side : {"baseline", "candidate"})
+      require(item.contains(side) && !item.at(side).is_null(),
+              "paired observations");
     if (blocking && status == "FAIL")
       failed = true;
     if (blocking && status == "INCONCLUSIVE")
@@ -175,8 +198,7 @@ std::string decision(const Json &run) {
       require(counts[key] >= plan.at("viewports").size(), key);
   } else {
     require(counts["api"] >= plan.at("tests").size(), "API assertions");
-    if (plan.contains("openapi"))
-      require(counts["contract"] > 0, "OpenAPI contract");
+    require(counts["contract"] == contracts, "contract assertions");
   }
   require(counts["performance"] > 0, "performance budget");
   for (auto side : {"baseline", "candidate"}) {
@@ -185,8 +207,11 @@ std::string decision(const Json &run) {
     auto errors = m.at("errors").get<int>();
     require(n >= 0 && errors >= 0 && errors <= n && m.at("samples").is_array(),
             "sample counts");
+    for (auto &sample : m.at("samples"))
+      require(sample.is_number() && sample >= 0, "latency sample");
     if (n != plan.at("performance").at("count") || n < 20 ||
-        m.at("samples").size() < 20 || !m.at("p95").is_number())
+        m.at("samples").size() != static_cast<size_t>(n) ||
+        !m.at("p95").is_number())
       incomplete = true;
   }
   if (failed)

@@ -40,12 +40,12 @@ class ControllerTest(unittest.TestCase):
 
     def api(self, path, data=None, code=200, **headers):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        self.addCleanup(conn.close)
         conn.request("GET" if data is None else "POST", "/api" + path,
                      None if data is None else json.dumps(data),
                      {"Content-Type": "application/json", "X-CheckIT": "1", **headers})
         response = conn.getresponse()
         body = response.read()
+        conn.close()
         self.assertEqual(response.status, code, body[:200])
         return json.loads(body)
 
