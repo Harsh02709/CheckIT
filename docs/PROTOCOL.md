@@ -21,4 +21,8 @@ Run format (illustrative shape, durations in milliseconds):
 
 Run statuses QUEUED, RUNNING, PASS, FAIL, ERROR, INCONCLUSIVE, CANCELLED. Stages can also be SKIPPED. Check categories api, contract, performance, browser, accessibility, visual. Visual baseline and candidate are PNG data URLs. Metrics optional. Status reflects observed checks, with required missing evidence preventing PASS.
 
-The controller runs `node runners/run.mjs <request-file>` at the project root. Stdout is NDJSON. Emit {"stage":{...}} on each stage start and completion (same name), then {"result":{"checks":[...],"metrics":{...}}} once. A nonzero exit or incomplete protocol is an execution error. Built-in manifests live in examples/api-baseline/checkit.json and examples/web-baseline/checkit.json.
+The controller runs `node runners/run.mjs <request-file>` at the project root. Stdout is NDJSON. Emit {"stage":{...}} on each stage start and completion (same name), then {"result":{"checkCount":N}} once. A nonzero exit or incomplete protocol is an execution error. Built-in manifests live in examples/api-baseline/checkit.json and examples/web-baseline/checkit.json.
+
+Each completed test stage carries its own evidence. For example, a Functional stage has an `evidence.checks` array of paired observations. Performance also includes `evidence.metrics`. The controller appends observations to the run, stores zero-based `checkRefs` on the stage and removes the inline evidence from diagnostic events. The full report and its summary are updated in a single SQLite statement. Older reports can omit stage references.
+
+The final `result.checkCount` must match the number of recorded checks. A normal exit, all required stages, the complete set of planned observations and consistent evidence are required before a release decision. On interruption, already completed observations stay available for diagnosis. A partial report cannot authorize a release.

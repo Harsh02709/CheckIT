@@ -31,6 +31,7 @@ Json defaults(const std::string &kind);
 void validate(const Json &request, bool imports, bool web_imports = false);
 std::string decision(const Json &run);
 void stage(Json &run, const Json &item);
+void worker_stage(Json &run, Json &item);
 void interrupt(Json &run, std::string status, std::string message);
 void log(const Json &event);
 

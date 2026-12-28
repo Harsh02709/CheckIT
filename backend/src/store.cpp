@@ -70,8 +70,10 @@ Store::Store(const fs::path &dir) {
          "AUTOINCREMENT, body TEXT NOT NULL, summary TEXT NOT NULL);");
     // A restarted process cannot certify partial evidence or safely resume a
     // build.
-    for (auto job : list()) {
-      if (job.at("status") == "QUEUED" || job.at("status") == "RUNNING") {
+    for (const auto &summary : list()) {
+      if (summary.at("status") == "QUEUED" || summary.at("status") == "RUNNING") {
+        // Summary rows intentionally omit bodies and browser artifacts.
+        auto job = get(summary.at("id"));
         interrupt(job, "ERROR",
                   "Controller interrupted. Start a new comparison.");
         save(job);

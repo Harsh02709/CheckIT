@@ -10,8 +10,8 @@ const summarizeError = error => String(error.message ?? 'Runner failed')
 
 async function stage(name, action) {
   const start = performance.now();
-  const log = (status, message) => emit({
-    stage: { name, status, durationMs: Math.round(performance.now() - start), message },
+  const log = (status, message, evidence) => emit({
+    stage: { name, status, durationMs: Math.round(performance.now() - start), message, evidence },
   });
   log('RUNNING', 'Started ' + name.toLowerCase());
   try {
@@ -19,12 +19,12 @@ async function stage(name, action) {
       log('SKIPPED', 'Not applicable to this plan');
       return;
     }
-    const { value, message, checks } = await action();
+    const { value, message, checks, metrics } = await action();
     if (checks) {
       const fails = checks.filter(c => c.status === 'FAIL');
       const inconclusive = checks.filter(c => c.status === 'INCONCLUSIVE');
       const status = fails.length ? 'FAIL' : inconclusive.length ? 'INCONCLUSIVE' : 'PASS';
-      log(status, `${checks.length} check(s) · ${fails.length} failed · ${inconclusive.length} inconclusive`);
+      log(status, `${checks.length} check(s) · ${fails.length} failed · ${inconclusive.length} inconclusive`, { checks, metrics });
       return checks;
     }
     log('PASS', message);
@@ -81,10 +81,11 @@ async function run(servers) {
   }
 
   let metrics;
-  await add('Performance', async () => {
+  const performanceChecks = await stage('Performance', async () => {
     metrics = await measure(plan, origins, bearer);
-    return [budget(metrics, plan.performance)];
+    return { checks: [budget(metrics, plan.performance)], metrics };
   });
+  checks.push(...performanceChecks);
   const result = await stage('Evidence', async () => {
     if (!checks.length || checks.some(c => !c.baseline || !c.candidate)) {
       throw new Error('Missing comparison evidence');
@@ -92,7 +93,7 @@ async function run(servers) {
     const value = { checks, metrics };
     const bytes = Buffer.byteLength(JSON.stringify(value));
     if (bytes > 7500000) throw new Error('Evidence exceeds report budget');
-    return { value, message: `${checks.length} checks · ${bytes} bytes inline evidence` };
+    return { value: { checkCount: checks.length }, message: `${checks.length} checks · ${bytes} bytes inline evidence` };
   });
   emit({ result });
 }

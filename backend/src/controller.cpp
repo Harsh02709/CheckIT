@@ -206,12 +206,16 @@ void Controller::run(Json &job) {
   job["status"] = "RUNNING";
   persist(job);
   Json result;
+  auto stage_start = start;
   auto update = [&](const std::string &line) {
     Json event = parse(line, 8u * 1024 * 1024);
     if (!result.is_null() || event.size() != 1)
       throw std::runtime_error("Unexpected worker message");
     if (event.contains("stage")) {
-      stage(job, event.at("stage"));
+      auto &item = event.at("stage");
+      worker_stage(job, item);
+      if (item.at("status") == "RUNNING")
+        stage_start = Clock::now();
       job["durationMs"] = elapsed(start);
       log({{"id", n}, {"stage", event.at("stage")}});
       persist(job);
@@ -223,11 +227,10 @@ void Controller::run(Json &job) {
   try {
     supervise(command, cancel_requested, update);
     auto report_start = Clock::now();
-    if (!result.contains("checks") || !result.at("checks").is_array() ||
-        !result.contains("metrics"))
+    if (!job.contains("metrics") || !result.contains("checkCount") ||
+        !result.at("checkCount").is_number_unsigned() ||
+        result.at("checkCount") != job.at("checks").size())
       throw std::runtime_error("Worker did not provide a complete report");
-    job["checks"] = std::move(result.at("checks"));
-    job["metrics"] = std::move(result.at("metrics"));
     job["status"] = decision(job);
     stage(job,
           {{"name", "Report"},
@@ -235,10 +238,13 @@ void Controller::run(Json &job) {
            {"durationMs", elapsed(report_start)},
            {"message", "Evaluated " + std::to_string(job.at("checks").size()) +
                            " checks"}});
-  } catch (const Json::exception &) {
-    interrupt(job, "ERROR", "Invalid worker evidence");
   } catch (const std::exception &e) {
-    interrupt(job, "ERROR", e.what());
+    auto &stages = job.at("stages");
+    if (!stages.empty() && stages.back().at("status") == "RUNNING")
+      stages.back()["durationMs"] = elapsed(stage_start);
+    interrupt(job, "ERROR", dynamic_cast<const Json::exception *>(&e)
+                                ? "Invalid worker evidence"
+                                : e.what());
   }
   job["durationMs"] = elapsed(start);
 }

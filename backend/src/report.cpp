@@ -1,5 +1,6 @@
 #include "checkit.hpp"
 #include <fstream>
+#include <map>
 #include <set>
 
 namespace checkit {
@@ -101,6 +102,60 @@ void stage(Json &run, const Json &item) {
     stages.push_back(item);
   }
 }
+// Keep each stage and its observations in the same durable update. The event
+// logger receives references only, never response bodies or browser artifacts.
+void worker_stage(Json &run, Json &item) {
+  static const std::map<std::string, std::string> groups{
+      {"Functional", "api"}, {"Contract", "contract"}, {"Browser", "browser"},
+      {"Accessibility", "accessibility"}, {"Visual", "visual"},
+      {"Performance", "performance"}};
+  const auto name = item.at("name").get<std::string>();
+  const auto status = item.at("status").get<std::string>();
+  const auto &stages = run.at("stages");
+  const bool running = !stages.empty() && stages.back().at("status") == "RUNNING";
+  if ((status == "RUNNING") == running || item.contains("checkRefs") ||
+      !item.at("message").is_string() || !item.at("durationMs").is_number() ||
+      item.at("durationMs") < 0)
+    throw std::runtime_error("Invalid worker stage transition");
+  if (status == "RUNNING" || status == "SKIPPED" || status == "ERROR" ||
+      !groups.contains(name)) {
+    if (item.contains("evidence"))
+      throw std::runtime_error("Unexpected stage evidence");
+    stage(run, item);
+    return;
+  }
+  auto &payload = item.at("evidence");
+  auto &checks = payload.at("checks");
+  const bool measured = name == "Performance";
+  if (!checks.is_array() || checks.empty() || checks.size() > 10 ||
+      payload.contains("metrics") != measured)
+    throw std::runtime_error("Invalid stage observations");
+  auto refs = Json::array();
+  bool failed = false, incomplete = false;
+  for (const auto &check : checks) {
+    auto outcome = check.at("status").get<std::string>();
+    if (check.at("category") != groups.at(name) ||
+        !check.at("name").is_string() || !check.at("message").is_string() ||
+        !check.at("blocking").is_boolean() || !check.contains("baseline") ||
+        !check.contains("candidate") ||
+        (outcome != "PASS" && outcome != "FAIL" && outcome != "INCONCLUSIVE"))
+      throw std::runtime_error("Invalid observation for " + name);
+    failed |= outcome == "FAIL";
+    incomplete |= outcome == "INCONCLUSIVE";
+    refs.push_back(run.at("checks").size() + refs.size());
+  }
+  if (status != (failed ? "FAIL" : incomplete ? "INCONCLUSIVE" : "PASS"))
+    throw std::runtime_error("Stage outcome contradicts its observations");
+  Json data = std::move(payload);
+  item.erase("evidence");
+  item["checkRefs"] = std::move(refs);
+  stage(run, item);
+  for (auto &check : data.at("checks"))
+    run.at("checks").push_back(std::move(check));
+  if (measured)
+    run["metrics"] = std::move(data.at("metrics"));
+}
+
 void interrupt(Json &run, std::string status, std::string message) {
   run["status"] = status;
   run["error"] = message;

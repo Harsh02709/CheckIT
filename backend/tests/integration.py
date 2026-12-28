@@ -117,6 +117,29 @@ class ControllerTest(unittest.TestCase):
             self.assertIn("interrupted", self.until(job, "ERROR")["error"])
         self.assertFalse(list((Path(self.state) / "jobs").iterdir()))
 
+    def test_preserve_completed_checks_after_interruption(self):
+        self.start()
+        manifest = self.api("/manifests/api")
+        manifest["performance"].update(count=60, rps=10)
+        job = self.api("/runs", BASE | {"manifest": manifest}, 202)
+        path = f"/runs/{job['id']}"
+        for _ in range(120):
+            run = self.api(path)
+            if run["stages"] and run["stages"][-1]["name"] == "Performance":
+                break
+            time.sleep(.05)
+        self.assertEqual(run["stages"][-1]["status"], "RUNNING")
+        self.assertEqual([s["checkRefs"] for s in run["stages"] if "checkRefs" in s],
+                         [[0, 1], [2]])
+        self.assertEqual(run["checks"][0]["baseline"]["body"]["id"], 42)
+        self.assertNotIn("baseline", self.api("/runs")[0]["checks"][0])
+        self.stop()
+        self.start()
+        recovered = self.until(job, "ERROR")
+        self.assertEqual(recovered["checks"], run["checks"])
+        self.assertEqual(recovered["stages"][-1]["status"], "ERROR")
+        self.assertNotIn("metrics", recovered)
+
     def test_worker_storage_failure(self):
         self.start()
         database = Path(self.state) / "runs.sqlite"
