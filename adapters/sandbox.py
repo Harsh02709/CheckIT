@@ -36,7 +36,7 @@ def command(*args, timeout=8):
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError) as exc:
-        raise ImportFailure("Local Docker command failed or timed out") from exc
+        raise ImportFailure(f"Local Docker {args[0]} failed or timed out") from exc
 
 
 def probe():
@@ -89,7 +89,7 @@ def options(job):
 def guard_check(job):
     try:
         command("run", *options(job), IMAGE, "timeout", "-s", "KILL", "10",
-                "node", "--input-type=module", "-e", GUARD, "check", timeout=15)
+                "node", "--input-type=module", "-e", GUARD, "check", timeout=25)
     except ImportFailure as exc:
         raise ImportFailure("Runtime preflight failed. Check Docker's enforced cgroup limits and isolation") from exc
 
@@ -100,7 +100,7 @@ class BridgeHandler(socketserver.BaseRequestHandler):
             subprocess.run(
                 [*DOCKER, "exec", "-i", self.server.container, "node", "-e", BRIDGE],
                 stdin=self.request, stdout=self.request, stderr=subprocess.DEVNULL,
-                timeout=18, check=False
+                timeout=90, check=False
             )
         except (OSError, subprocess.TimeoutExpired):
             # Closing the stream reports connection failure to the HTTP client.
@@ -134,10 +134,15 @@ def service(job, root):
     if "," in str(root) or not root.is_absolute():
         raise ImportFailure("Unsupported workspace path")
     name = "checkit-api-" + secrets.token_hex(10)
-    command("run", "--detach", "--name", name, *options(job),
-            "--mount", f"type=bind,source={root},target=/app,readonly",
-            "--workdir=/app", IMAGE, "timeout", "-s", "KILL", "105",
-            "node", "--input-type=module", "-e", GUARD, "serve", timeout=15)
+    # A slow Docker create can outlive a cancelled CLI. Require an explicit
+    # second command before a newly created container can execute any code.
+    cid = command("create", "--name", name, *options(job),
+                  "--mount", f"type=bind,source={root},target=/app,readonly",
+                  "--workdir=/app", IMAGE, "timeout", "-s", "KILL", "105",
+                  "node", "--input-type=module", "-e", GUARD, "serve", timeout=30)
+    if not re.fullmatch("[0-9a-f]{64}", cid):
+        raise ImportFailure("Docker did not return a container ID")
+    command("start", cid, timeout=15)
     # Containers are removed together by cleanup(job) after both streams close.
     with LocalBridge(name) as bridge:
         thread = threading.Thread(target=bridge.serve_forever, args=(0.1,), daemon=True)
