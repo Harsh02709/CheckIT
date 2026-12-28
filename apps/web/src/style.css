@@ -300,3 +300,16 @@ pre {white-space:pre-wrap;background:var(--bg);padding:14px;margin:0 0 10px;bord
 @media (prefers-reduced-motion:reduce) {
   * {transition:none!important}
 }
+.wizard .file {position:relative;overflow:hidden;display:flex;align-items:center;border:1px solid var(--edge);background:var(--fill);padding:8px 13px;border-radius:8px}
+.file input {opacity:0;position:absolute;inset:0;cursor:pointer}
+.file:focus-within {outline:2px solid var(--RUNNING)}
+.wizard .switch button {border:0;color:var(--muted)}
+.test-entry {display:grid;grid-template-columns:1fr 1fr minmax(125px,25%);gap:14px;margin-bottom:12px}
+.wizard section small {margin-top:12px}
+.profile-edit {padding:17px 0;border-block:1px solid var(--line)}
+.profile-edit small {margin-top:9px;max-width:540px}
+.profile-edit output {color:var(--PASS)}
+@media(max-width:740px){
+  .test-entry {grid-template-columns:1fr}
+  .test-entry+.test-entry {border-top:1px solid var(--line);padding-top:14px}
+}

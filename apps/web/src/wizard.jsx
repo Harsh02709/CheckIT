@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Play, Globe2, Braces, Package, GitBranch, FileArchive } from 'lucide-react'
+import Plan from './plan'
+import { loadProjects, saveProject, removeProject } from './profiles'
 import { post, read, guide } from './data'
 import { Alert, Title } from './ui'
 
@@ -13,6 +15,9 @@ export default function Wizard({ health, refresh }) {
   const [step,next]=useState(1)
   const [kind,select]=useState('api')
   const [project,name]=useState('')
+  const [projects,list]=useState([])
+  const [profile,apply]=useState(null)
+  const [saved,savedAs]=useState('')
   const [scenario,choose]=useState('regression')
   const [manifest,setManifest]=useState('')
   const [error,warn]=useState('')
@@ -22,17 +27,49 @@ export default function Wizard({ health, refresh }) {
   const example = kind==='api' ? 'Atlas' : 'Waypost'
   const allowed = kind==='api' && health?.imports
   const set = (key,value)=>setSource({...source,[key]:value})
+  const projectName=project.trim()||example
   useEffect(()=>{
+    try { list(loadProjects()) }
+    catch(e) { warn(e.message) }
+  },[])
+  useEffect(()=>{
+    if (profile) return
     let stale=false
     read('/api/manifests/'+kind).then(data=>{
       if(!stale) setManifest(JSON.stringify(data,null,2))
     }).catch(e=>{ if(!stale) warn(e.message) })
     return ()=>{stale=true}
-  },[kind])
+  },[kind,profile])
+  function load(value) {
+    const entry=projects.find(p=>p.project===value)
+    apply(entry||null)
+    setSource({})
+    warn('')
+    savedAs('')
+    name(value)
+    select(entry?.kind||'api')
+    choose(entry?.scenario||'regression')
+    setManifest(entry ? JSON.stringify(entry.manifest,null,2) : '')
+  }
+  function save() {
+    try {
+      const values={project:projectName,kind,scenario,manifest:JSON.parse(manifest)}
+      list(saveProject(values))
+      apply(values)
+      savedAs(manifest)
+      warn('')
+    } catch(e) {warn(e.message)}
+  }
+  function remove() {
+    if (!confirm('Delete the saved plan for '+profile.project+'? Run history is preserved.')) return
+    try {list(removeProject(profile.project));load('')}
+    catch(e){warn(e.message)}
+  }
   async function launch(e) {
     e.preventDefault()
     warn('')
     if (step===1) {
+      savedAs('')
       if (custom && !allowed) return warn('Imports unavailable.')
       if (custom && !project.trim()) return warn('Name this validation project.')
       if (scenario==='zip' && [source.baseline, source.candidate].some(f=>!f || f.size>5*1024*1024)) return warn('Select two ZIP files up to 5 MiB each.')
@@ -40,7 +77,10 @@ export default function Wizard({ health, refresh }) {
       return
     }
     try {
-      const values = { project:project.trim()||example,kind,scenario,manifest:JSON.parse(manifest) }
+      const values = { project:projectName,kind,scenario,manifest:JSON.parse(manifest) }
+      if (values.manifest?.kind!==kind || values.manifest.version!==1) throw Error('Expected a version 1 manifest for this project type.')
+      const perf=values.manifest.performance
+      if (perf && perf.count>perf.rps*6) throw Error('Performance workload exceeds six seconds per version.')
       let payload=values
       if(scenario==='github') Object.assign(values,source)
       if(scenario==='zip') {
@@ -58,10 +98,19 @@ export default function Wizard({ health, refresh }) {
     <Title title="New comparison" subtitle={step===1?'Step 1 of 2 · Choose a project and its sources.':'Step 2 of 2 · Review the validation manifest.'}/>
     <form className="panel wizard" onSubmit={launch}>
       {step===1 ? <>
+        {projects.length>0 && <div className="row">
+          <label className="grow">Saved project
+            <select value={profile?.project||''} onChange={e=>load(e.target.value)}>
+              <option value="">Create a new project</option>
+              {projects.map(entry=><option key={entry.project}>{entry.project}</option>)}
+            </select>
+          </label>
+          {profile && <button type="button" className="btn" onClick={remove}>Delete saved plan</button>}
+        </div>}
         <h2>Application type</h2>
         <div className="pair">{[['api','HTTP API',Braces],['web','Website',Globe2]].map(([key,text,Icon])=>
           <button key={key} type="button" aria-pressed={kind===key} onClick={()=>{
-            if(kind!==key){warn('');setManifest('');select(key);choose('regression');setSource({})}
+            if(kind!==key){warn('');setManifest('');apply(null);select(key);choose('regression');setSource({})}
           }}><Icon/>{text}</button>)}</div>
         <label>Project name<input maxLength={64} value={project} onChange={e=>name(e.target.value)} placeholder={custom?'Project name':example} required={custom}/></label>
         <h2>Version source</h2>
@@ -81,14 +130,21 @@ export default function Wizard({ health, refresh }) {
       </> : <>
         <h2>{project.trim()||example} · {sources.find(s=>s[0]===scenario)[1]}</h2>
         <p>Set application paths, expected behavior and budgets in the JSON test plan. Do not enter secrets. <a href={guide}>Manifest guide ↗</a></p>
-        <label>checkit.json<textarea required rows={18} value={manifest} spellCheck={false} onChange={e=>setManifest(e.target.value)}/></label>
+        <Plan manifest={manifest} setManifest={setManifest}/>
+        <div className="profile-edit">
+          <div className="row">
+            <button type="button" className="btn" onClick={save}>{projects.some(p=>p.project===projectName)?'Update saved project':'Save project'}</button>
+            {saved && saved===manifest && <output>Saved locally</output>}
+          </div>
+          <small>Optional. Store this name, source type and non-secret plan on this browser only. Files and repository details are never saved in the project.</small>
+        </div>
         {custom && <label className="ack"><input type="checkbox" required/>I reviewed both sources and authorize running them in local Docker containers.</label>}
       </>}
       <Alert>{error}</Alert>
       <div className="row">
         {step===2 && <button className="btn" type="button" disabled={busy} onClick={()=>{next(1);warn('')}}><ArrowLeft/>Back</button>}
         <div className="grow"/>
-        <button className="btn primary" disabled={!manifest||busy} type="submit">{step===1 ? <>Configure tests <ArrowRight/></> : <><Play/>{busy?'Launching…':'Launch validation'}</>}</button>
+        <button className="btn primary" disabled={(step===1&&!manifest)||busy} type="submit">{step===1 ? <>Configure tests <ArrowRight/></> : <><Play/>{busy?'Launching…':'Launch validation'}</>}</button>
       </div>
     </form>
   </>
