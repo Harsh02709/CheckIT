@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download, Search } from 'lucide-react'
+import { Loading } from './identity'
 import Measurements from './performance.jsx'
 import { Status, Empty } from './ui'
 import { changes } from './diff'
@@ -46,7 +47,7 @@ function Difference({check}) {
     return ()=>{ stale=true }
   },[check])
   if (failed) return <p role="alert">Could not reproduce the recorded pixel comparison in this browser. Use the original screenshots for review.</p>
-  if (!image) return <p role="status">Comparing recorded screenshots…</p>
+  if (!image) return <Loading>Comparing recorded screenshots…</Loading>
   return <figure className="pixel-map">
     <figcaption>
       <span>{check.changedPixels.toLocaleString()} changed pixels highlighted on the candidate</span>

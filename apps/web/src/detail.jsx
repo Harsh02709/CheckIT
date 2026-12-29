@@ -7,6 +7,7 @@ import { evidencePath, referenced } from './observations'
 import { coverage } from './coverage'
 import { decisionSummary, findingName, findingReason } from './findings'
 import { Alert, Title, Status, Empty } from './ui'
+import { Byline, Loading } from './identity'
 import HistoryComparison from './history.jsx'
 import { Explorer, Performance } from './evidence'
 import './detail.css'
@@ -32,10 +33,13 @@ function Score({run}) {
   if (active(run)) {
     const stages = run.stages ?? []
     const latest = stages.at(-1)
-    return <div className="panel score" role="status">
+    return <div className="panel score">
       <h2>Validation progress</h2>
-      <p>{run.status === 'QUEUED' ? 'Waiting for a worker.' : latest?.name || 'Starting the comparison…'}</p>
-      <small>{stages.filter(s=>s.status!=='RUNNING').length} stages finished</small>
+      <div role="status">
+        <p>{run.status === 'QUEUED' ? 'Waiting for a worker.' : latest?.name || 'Starting the comparison…'}</p>
+        <small>{stages.filter(s=>s.status!=='RUNNING').length} stages finished</small>
+      </div>
+      <Byline/>
     </div>
   }
 
@@ -125,7 +129,7 @@ export default function Detail({run,tab='summary',target,refresh,runs,writable})
     {tab==='report' && <SourcePanel run={current}/>}
     {tab==='summary' ? <Summary run={current}/> :
       tab==='compare' ? <HistoryComparison run={current} runs={runs}/> :
-      !ready ? <Empty>{waiting?'Evidence will be available when the run ends.':'Loading evidence…'}</Empty> :
+      !ready ? <Loading>{waiting?'Evidence will be available when the run ends.':'Loading evidence…'}</Loading> :
       tab==='report' ? <>
         <div className="toolbar"><h2>Release report</h2><span className="grow"/>{['html','json'].map(format=>
           <button key={format} className="btn" onClick={()=>download(current,format)}><Download/>{format.toUpperCase()}</button>)}</div>

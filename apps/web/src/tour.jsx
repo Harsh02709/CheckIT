@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Play, X } from 'lucide-react'
+import { Byline } from './identity'
 import tour from '../../../reports/tour.json' with { type: 'json' }
 import './tour.css'
 
@@ -75,7 +76,7 @@ export default function Tour({preview=false}) {
     {createPortal(<dialog ref={dialog} className="tour-dialog" aria-label="CheckIT walkthrough"
       onClose={close} onClick={event=>{if(event.target===dialog.current) dialog.current.close()}}>
       <div className="tour-title">
-        <h2>CheckIT walkthrough</h2>
+        <div><h2>Comparison walkthrough</h2><Byline/></div>
         <button aria-label="Close walkthrough" onClick={()=>dialog.current.close()}><X/></button>
       </div>
       {watching && <video ref={player} controls playsInline autoPlay muted

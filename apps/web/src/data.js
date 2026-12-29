@@ -1,5 +1,8 @@
 import { sourceTerms } from './sources.js'
-export const repo = 'https://github.com/Harsh02709/CheckIT'
+export const author = 'Harsh Khatri'
+export const github = 'Harsh02709'
+export const profile = 'https://github.com/' + github
+export const repo = profile + '/CheckIT'
 export const guide = repo + '#readme'
 export const active = r => ['RUNNING', 'QUEUED'].includes(r.status)
 export const label = kind => kind === 'web' ? 'Website' : 'HTTP API'

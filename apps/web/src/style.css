@@ -105,9 +105,9 @@ aside {
   padding:18px 14px 0
 }
 aside .brand {padding-left:11px}
-aside .eyebrow {margin:38px 12px 12px;color:var(--quiet)}
-aside a:not(.brand) {border-radius:7px;gap:12px;margin:3px 0;padding:10px 12px;font-size:13px;color:var(--muted);font-weight:490;line-height:1.5}
-aside a:not(.brand):hover {background:var(--fill);color:var(--ink)}
+aside .eyebrow {margin:24px 12px 12px;color:var(--quiet)}
+aside a:not(.brand,.author-link) {border-radius:7px;gap:12px;margin:3px 0;padding:10px 12px;font-size:13px;color:var(--muted);font-weight:490;line-height:1.5}
+aside a:not(.brand,.author-link):hover {background:var(--fill);color:var(--ink)}
 aside a[aria-current]:not(.brand) {background:var(--hover);color:var(--ink)}
 aside a[aria-current] svg {color:var(--accent)}
 aside .grow {min-height:45px}
@@ -236,7 +236,8 @@ pre {white-space:pre-wrap;background:var(--bg);padding:14px;margin:0 0 10px;bord
 .landing .eyebrow {color:var(--accent)}
 .landing small {max-width:370px;line-height:1.6}
 .preview img {width:100%;display:block;border-radius:12px;box-shadow:0 0 90px #b4f19010,0 24px 60px #0003;border:1px solid var(--edge)}
-.landing footer {color:var(--quiet);font-size:13px}
+.landing small a {color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.landing small a:hover {color:var(--accent)}
 @media (max-width:1140px) {
   :root {--rail-width:200px}
   .workspace main,.top {padding-inline:24px}
