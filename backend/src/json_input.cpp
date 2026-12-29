@@ -18,7 +18,7 @@ std::pair<std::string, int> decimal(std::string_view token) {
     auto exponent = token.substr(split + 1);
     if (exponent.starts_with('+'))
       exponent.remove_prefix(1);
-    auto parsed = std::from_chars(exponent.begin(), exponent.end(), power);
+    auto parsed = std::from_chars(exponent.data(), exponent.data() + exponent.size(), power);
     if (parsed.ec != std::errc{} || power > 100000 || power < -100000)
       throw Problem(400, "JSON exponent exceeds limits");
   }

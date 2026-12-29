@@ -1,5 +1,10 @@
 #include "checkit.hpp"
 #include <httplib.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <shellapi.h>
+#include <iostream>
+#endif
 
 namespace checkit {
 using namespace httplib;
@@ -32,12 +37,17 @@ Json submit(Controller &app, const Request &req) {
   return app.submit(parse(req.body));
 }
 } // namespace
-void serve(Controller &app, int port) {
+void serve(Controller &app, int port, [[maybe_unused]] bool open_browser) {
   Server server;
   // cpp-httplib defaults to SO_REUSEPORT on Linux. Two independent
   // controllers would then share one origin and interleave their histories.
   server.set_socket_options([](socket_t socket) {
-    if (!httplib::set_socket_opt(socket, SOL_SOCKET, SO_REUSEADDR, 1))
+#ifdef _WIN32
+    constexpr int option = SO_EXCLUSIVEADDRUSE;
+#else
+    constexpr int option = SO_REUSEADDR;
+#endif
+    if (!httplib::set_socket_opt(socket, SOL_SOCKET, option, 1))
       throw std::runtime_error("Cannot configure local listener");
   });
   server.new_task_queue = []() { return new ThreadPool(8, 8, 16); };
@@ -98,6 +108,15 @@ void serve(Controller &app, int port) {
   if (!server.bind_to_port("127.0.0.1", port))
     throw std::runtime_error("Cannot bind loopback port " + std::to_string(port));
   log({{"event", "listening"}, {"host", "127.0.0.1"}, {"port", port}});
+#ifdef _WIN32
+  if (open_browser) {
+    const std::wstring url = L"http://127.0.0.1:" + std::to_wstring(port) + L"/";
+    std::wcerr << L"Open " << url << L" in your browser. Keep this window open. Press Ctrl+C to stop.\n";
+    const auto opened = ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (reinterpret_cast<INT_PTR>(opened) <= 32)
+      log({{"event", "browser_unavailable"}, {"port", port}});
+  }
+#endif
   if (!server.listen_after_bind())
     throw std::runtime_error("Cannot listen on loopback");
 }

@@ -1,6 +1,10 @@
 #include "checkit.hpp"
 #include <iostream>
+#ifdef _WIN32
+#include <process.h>
+#else
 #include <unistd.h>
+#endif
 
 using namespace checkit;
 
@@ -364,23 +368,35 @@ void browser_evidence() {
 }
 void workers() {
   auto ignore = [](auto &) {};
-  rejects([&] { supervise({{"sleep", "10"}, 30ms}, false, ignore); });
+  const Command slow{{"node", "-e", "setTimeout(() => {}, 10000)"}, 100ms};
+  rejects([&] { supervise(slow, false, ignore); });
+  rejects([&] { supervise({{"node", "-e", "process.exit(9)"}}, false, ignore); });
+  rejects([&] { supervise({{"nonexistent-checkit-tool"}}, false, ignore); });
+  rejects([&] { supervise(slow, true, ignore); });
+  rejects([&] { supervise({{"node", "-e", "process.stdout.write('partial')"}}, false, ignore); });
+#ifdef _WIN32
+  _putenv_s("CHECKIT_PRIVATE", "hidden");
+#else
+  setenv("CHECKIT_PRIVATE", "hidden", 1);
   rejects([&] {
     supervise({{"python3", "-c",
                 "import signal; signal.raise_signal(signal.SIGKILL)"}},
               false, ignore);
   });
-  rejects([&] { supervise({{"nonexistent-checkit-tool"}}, false, ignore); });
-  rejects([&] { supervise({{"sleep", "10"}}, true, ignore); });
-  rejects([&] { supervise({{"printf", "partial"}}, false, ignore); });
-  setenv("CHECKIT_PRIVATE", "hidden", 1);
-  supervise({{"python3", "-c",
-              "import os; assert 'CHECKIT_PRIVATE' not in os.environ"}},
-            false, ignore);
+#endif
+  std::string message;
+  supervise({{"node", "-e", "if (process.env.CHECKIT_PRIVATE) process.exit(3); console.log(process.argv[1])",
+              "quoted \"value\" and spaces\\"}}, false,
+            [&](const auto &line) { message = line; });
+  expect(message == "quoted \"value\" and spaces\\", "Worker argument or environment changed");
 }
 void storage() {
-  auto dir =
-      fs::temp_directory_path() / ("checkit-test-" + std::to_string(getpid()));
+#ifdef _WIN32
+  const int pid = _getpid();
+#else
+  const int pid = getpid();
+#endif
+  auto dir = fs::temp_directory_path() / ("checkit-test-" + std::to_string(pid));
   if (!fs::create_directory(dir))
     throw std::runtime_error("Test directory exists");
   {

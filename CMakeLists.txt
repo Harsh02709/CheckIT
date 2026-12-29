@@ -3,8 +3,21 @@ project(CheckIT VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  message(FATAL_ERROR "The local process supervisor requires Linux")
+if(WIN32)
+  set(supervisor backend/src/process_windows.cpp)
+  add_compile_definitions(UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set(supervisor backend/src/process.cpp)
+else()
+  message(FATAL_ERROR "The local controller supports Windows and Linux")
+endif()
+if(MSVC)
+  # Do not require a separate Visual C++ runtime installer for the controller.
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  add_compile_options(/utf-8 /bigobj)
+  set(warnings /W4)
+else()
+  set(warnings -Wall -Wextra -Wpedantic)
 endif()
 
 # Fetch once, verify before use, allow a warm offline rebuild.
@@ -55,20 +68,24 @@ add_library(core
   backend/src/controller.cpp
   backend/src/evidence.cpp
   backend/src/json_input.cpp
-  backend/src/process.cpp
+  ${supervisor}
   backend/src/report.cpp
   backend/src/store.cpp
 )
 target_include_directories(core PUBLIC backend/include)
 target_include_directories(core SYSTEM PUBLIC "${deps}")
-target_compile_options(core PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_options(core PRIVATE ${warnings})
 target_link_libraries(core PUBLIC sqlite Threads::Threads)
 add_executable(checkit backend/src/main.cpp backend/src/api.cpp)
 target_link_libraries(checkit PRIVATE core)
-target_compile_options(checkit PRIVATE -Wall -Wextra -Wpedantic)
+if(WIN32)
+  target_link_libraries(checkit PRIVATE ws2_32 shell32)
+endif()
+target_compile_options(checkit PRIVATE ${warnings})
 enable_testing()
 add_executable(core_tests backend/tests/unit.cpp)
 target_link_libraries(core_tests PRIVATE core)
 add_test(NAME core COMMAND core_tests)
-add_test(NAME integration COMMAND python3 "${PROJECT_SOURCE_DIR}/backend/tests/integration.py" $<TARGET_FILE:checkit>)
-set_tests_properties(integration PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" TIMEOUT 150)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME integration COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/backend/tests/integration.py" $<TARGET_FILE:checkit>)
+set_tests_properties(integration PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" TIMEOUT 240 ENVIRONMENT "PYTHONUTF8=1")
