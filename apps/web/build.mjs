@@ -26,7 +26,7 @@ await copyFile('../../runners/node_modules/jsonc-parser/LICENSE.md', outdir + '/
 
 if (pages) {
   await mkdir(outdir + '/reports')
-  for (const file of process.argv.includes('--capture') ? ['runs.json'] : ['runs.json', 'dashboard.png']) {
+  for (const file of process.argv.includes('--capture') ? ['runs.json'] : ['runs.json', 'dashboard.png', 'walkthrough.mp4', 'walkthrough.webm']) {
     await copyFile('../../reports/' + file, outdir + '/reports/' + file)
   }
 }

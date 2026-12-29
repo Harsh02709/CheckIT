@@ -1,0 +1,90 @@
+{
+  "seconds": 105,
+  "cues": [
+    {
+      "at": 0,
+      "section": "Overview",
+      "message": "CheckIT compares a working release with a proposed change."
+    },
+    {
+      "at": 5.2,
+      "section": "New comparison",
+      "message": "Start a comparison in the local app. Choose an API or a website."
+    },
+    {
+      "at": 11.1,
+      "section": "New comparison",
+      "message": "Use a built-in example, or import reviewed versions with Docker."
+    },
+    {
+      "at": 17.5,
+      "section": "Test plan",
+      "message": "Both versions run the same checks under the same limits."
+    },
+    {
+      "at": 23.1,
+      "section": "Test plan",
+      "message": "Open the details to inspect the requests and expected responses."
+    },
+    {
+      "at": 30.9,
+      "section": "Release decision",
+      "message": "Launch validation and follow the tests as they run."
+    },
+    {
+      "at": 34.7,
+      "section": "Release decision",
+      "message": "The candidate failed. CheckIT lists the findings that block release."
+    },
+    {
+      "at": 40.3,
+      "section": "API changes",
+      "message": "The ID changed from a number to text, and stock fell from 12 to 9."
+    },
+    {
+      "at": 47.6,
+      "section": "Performance",
+      "message": "Compare response times and check the allowed slowdown."
+    },
+    {
+      "at": 51,
+      "section": "Performance",
+      "message": "Move over the chart to compare individual requests."
+    },
+    {
+      "at": 57.1,
+      "section": "Run history",
+      "message": "Compare with a previous run of the same plan."
+    },
+    {
+      "at": 65.7,
+      "section": "Export",
+      "message": "Download the report with its test plan and evidence."
+    },
+    {
+      "at": 71.1,
+      "section": "Website checks",
+      "message": "Now open a recorded website comparison."
+    },
+    {
+      "at": 77.4,
+      "section": "Website checks",
+      "message": "The booking confirmation changed on both desktop and mobile."
+    },
+    {
+      "at": 84.6,
+      "section": "Visual comparison",
+      "message": "View the same journey side by side, then highlight changed pixels."
+    },
+    {
+      "at": 91.4,
+      "section": "Visual comparison",
+      "message": "Drag the divider to inspect both versions. A visual change is advisory."
+    },
+    {
+      "at": 100.4,
+      "section": "Next steps",
+      "message": "Explore the recorded runs in the demo or download CheckIT to test your own."
+    }
+  ]
+}

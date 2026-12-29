@@ -2,6 +2,7 @@
 import { checkApiPlan } from './api-plan-smoke.mjs';
 import { checkWebsitePlan } from './website-plan-smoke.mjs';
 import { checkHistory } from './history-smoke.mjs';
+import { checkTour } from './tour-smoke.mjs';
 import { checkVisual } from './visual-smoke.mjs';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -88,9 +89,15 @@ try {
     assert(await targeted.locator(':scope > summary').evaluate(node=>node===document.activeElement));
     const change = targeted.getByRole('row').filter({hasText:'/body/id'});
     assert.deepEqual(await change.locator('td').allTextContents(), ['42','"42"']);
+    assert.equal(await targeted.locator('.raw-evidence').evaluate(node=>node.open),false);
+    await targeted.locator('.raw-evidence summary').click();
+    assert.equal(await targeted.locator('.raw-evidence pre').count(),2);
     await targeted.locator('.expected summary').click();
     assert.equal(JSON.parse(await targeted.locator('.expected pre').textContent()).fields.id,42);
     await page.locator('.run-tabs').getByRole('link',{name:'Overview'}).click();
+    const technical = page.locator('.technical-details');
+    assert.equal(await technical.evaluate(node=>node.open),false);
+    await technical.locator(':scope > summary').click();
     await page.locator('.stage-link').filter({hasText:'schema'}).click();
     await page.locator('.targeted[open] .expected summary').click();
     assert(page.url().endsWith('/tests/2'));
@@ -137,6 +144,7 @@ try {
     errors.length=0;
   } else {
     if(!capture){
+      await checkTour(page);
       await link('View live demo').click();
     }
     await page.locator('.runs tbody tr').nth(3).waitFor();
@@ -150,6 +158,7 @@ try {
     assert.equal(await imgs.evaluateAll(images=>images.every(i=>i.naturalWidth>0)),true);
     await page.setViewportSize({width:390,height:844});
     await page.screenshot({path:'build/mobile.png'});
+    if (!capture) await checkTour(page, true);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.goto(url+'#/new');
     await page.getByText('Appearance',{exact:true}).waitFor();

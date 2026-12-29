@@ -69,3 +69,13 @@ test('a visual difference alone never turns the pipeline into a blocking failure
     assert.equal(checks(),status)
   }
 })
+
+test('inconclusive and skipped checks do not count as failures in a downloaded report',()=>{
+  const run=interrupted('web')
+  run.status='INCONCLUSIVE'
+  run.checks.push({category:'performance',index:0,status:'INCONCLUSIVE',blocking:true},
+    {category:'visual',index:0,status:'SKIPPED',name:'Desktop screenshot',blocking:false})
+  const html=htmlReport(run)
+  assert.match(html,/0 recorded blocking findings · 1 incomplete · 0 advisory findings/)
+  assert.match(html,/Skipped checks<\/h3><ul><li>Desktop screenshot/)
+})

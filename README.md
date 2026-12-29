@@ -4,6 +4,8 @@ Compare a working release with a proposed change. CheckIT runs both versions aga
 
 [**Download CheckIT for Linux x86-64**](https://harsh02709.github.io/CheckIT/downloads/CheckIT-linux-x86_64.tar.gz) · [Checksum](https://harsh02709.github.io/CheckIT/downloads/CheckIT-linux-x86_64.tar.gz.sha256) · [Installation](docs/DOWNLOAD.md) · [Source ZIP](https://github.com/Harsh02709/CheckIT/archive/refs/heads/main.zip) · [View live demo](https://harsh02709.github.io/CheckIT/) · [Recorded comparisons](reports/runs.json) · [Build status](https://github.com/Harsh02709/CheckIT/actions)
 
+Open the live demo and choose **Watch walkthrough** for a captioned tour of the local app. The demo lets you explore recorded comparisons without installing anything.
+
 ![CheckIT dashboard showing four recorded release comparisons](reports/dashboard.png)
 
 ## Run locally
@@ -24,7 +26,7 @@ bash scripts/build.sh
 ./build/checkit serve
 ```
 
-Open **http://127.0.0.1:3000**. Choose **New comparison**, select **HTTP API** or **Website**, and start with a **Control example**. Review the plan and launch validation. Repeat with **Regression example**. Select a finding in **Release readiness** to open the exact check. Expand **Expected** to inspect its assertions. Use **Performance** to inspect individual requests and **Compare runs** to see which outcomes changed for matching plans. For imported sources, open **Source versions** to check the digests and resolved GitHub commits. Use **Report** to download self-contained HTML or JSON. Saved project plans stay in this browser. Completed runs and evidence live in the controller's SQLite database.
+Open **http://127.0.0.1:3000**. Choose **New comparison**, select **HTTP API** or **Website**, and start with a **Control example**. Review the summary and launch validation. To customize the checks or load a manifest, choose **Edit test details**. Repeat with **Regression example**. Select a finding in **Release readiness** to open the exact check. Expand **Expected** to inspect its assertions. **Technical details** reveals the execution log on the overview and raw responses in the API diff. Use **Performance** to inspect individual requests and **Compare runs** to see which outcomes changed for matching plans. For imported sources, open **Source versions** to check the digests and resolved GitHub commits. Use **Report** to download self-contained HTML or JSON. Saved project plans stay in this browser. Completed runs and evidence live in the controller's SQLite database.
 
 | Example | Control | Regression |
 | --- | --- | --- |

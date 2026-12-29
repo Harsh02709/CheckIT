@@ -41,7 +41,7 @@ python3 -m zipfile -c .checkit/demo/tideway.zip examples/typed-site/index.html e
 ./build/checkit serve --trusted-web-imports
 ```
 
-Choose **Website** and **ZIP archives**, supply this ZIP twice for a control, then load [checkit.json](../examples/typed-site/checkit.json). The journey verifies the initial price, adds a second kayak and checks that the total changes from $24 to $48.
+Choose **Website** and **ZIP archives**, supply this ZIP twice for a control, choose **Configure tests** → **Edit test details**, then load [checkit.json](../examples/typed-site/checkit.json). The journey verifies the initial price, adds a second kayak and checks that the total changes from $24 to $48.
 
 ## Archive and repository limits
 

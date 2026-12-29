@@ -4,6 +4,7 @@ import { PanelsTopLeft, History, Settings2, BookOpen, Command, Search, Sun, Moon
 import { Alert, Brand, Empty, Title, Landing, Install, Kind, Status } from './ui'
 import { guide, matches, read, active } from './data'
 import Overview from './overview'
+import Tour from './tour'
 import Detail from './detail'
 import Wizard from './wizard'
 import './style.css'
@@ -64,7 +65,7 @@ function App() {
     }
     const keys = event => {
       if (event.key === 'Escape') toggle(false)
-      if ((event.metaKey || event.ctrlKey) && event.key === 'k' && dialog.current) {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'k' && dialog.current && !document.querySelector('dialog[open]')) {
         event.preventDefault()
         dialog.current.showModal()
       }
@@ -135,7 +136,7 @@ function App() {
         <button aria-label="Change theme" onClick={switchTheme}>{palette}</button>
       </header>
       <main tabIndex={-1} id="main">
-        {__STATIC__ && <div className="demo"><Archive/><span>Demo mode · Recorded runs only. Live comparisons require the local app.</span><a href={guide}>Setup guide ↗</a></div>}
+        {__STATIC__ && <div className="demo"><Archive/><span>Demo mode · Recorded runs only. Use the local app to run tests.</span><Tour/></div>}
         <Alert>{error && <span>{error} <button onClick={refresh}>Retry</button></span>}</Alert>
         {!runs ? (!error && <Empty>Loading workspace…</Empty>) :
           page === 'run' ? (run ? <Detail key={id} run={run} tab={tab} target={target} refresh={refresh} runs={runs} writable={health?.ok}/> : <Empty>Run unavailable. <a href="#/history">Open history</a></Empty>) :

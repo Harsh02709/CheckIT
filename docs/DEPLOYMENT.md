@@ -20,7 +20,7 @@ For prebuilt binaries see [Linux package](DOWNLOAD.md).
 
 ## Public static site
 
-[The GitHub Pages demo](https://harsh02709.github.io/CheckIT/) opens a landing page with a real workspace screenshot. Choose **View live demo** to explore saved reports. Static builds load relative assets and hash routes under `/CheckIT/`. The trusted main workflow adds a verified Linux archive and checksum under `downloads/` after the smoke tests. The site serves the archive only as a file. No backend runs on Pages. Uploaded projects and local databases are never published.
+[The GitHub Pages demo](https://harsh02709.github.io/CheckIT/) opens a landing page with a real workspace screenshot. Choose **View live demo** to explore saved reports. **Watch walkthrough** on the landing page and **Watch tour** inside the demo play the same captioned recording. The static build copies both video formats from `reports/` and bundles the timestamped transcript from `reports/tour.json`. The browser requests the recording only after a click. Static builds load relative assets and hash routes under `/CheckIT/`. The trusted main workflow adds a verified Linux archive and checksum under `downloads/` after the smoke tests. The site serves the archive only as a file. No backend runs on Pages. Uploaded projects and local databases are never published.
 
 ```sh
 npm ci --prefix runners
