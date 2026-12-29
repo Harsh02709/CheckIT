@@ -31,7 +31,7 @@ Choose **Build app.ts as a browser module** in the website form or set `"build":
 
 After isolation checks, the fixed Node transform runs inside the offline browser container. It produces a separate in-memory `/app.js` for each version, limited to 256 KiB. The Build stage records both output digests. A transform error stops the job before Chromium starts. A successful journey also needs an observed browser script response from the assigned origin for `/app.js`. Add text assertions that depend on the script's behavior.
 
-The transform uses Node’s experimental `stripTypeScriptTypes` API in transform mode. It handles one browser module per side. It does not type-check, bundle imports, process JSX, load a project configuration or run a package manager. Use prebuilt assets for projects that need those features.
+The pinned browser image uses Node 26. CheckIT uses its `stripTypeScriptTypes` API in strip mode. Use erasable syntax such as type annotations and interfaces in one browser module per side. Precompile features that require generating JavaScript, such as enums and parameter properties. It does not type-check, bundle imports, process JSX, load a project configuration or run a package manager. Use prebuilt assets for projects that need those features.
 
 Try the [Tideway rental example](../examples/typed-site). From the checkout root, create a ZIP containing only the two website inputs.
 

@@ -142,6 +142,12 @@ test('TypeScript output is in memory and never replaces supplied JavaScript', as
   await assert.rejects(site.buildTypeScript(), /128 KiB/);
   await writeFile(file, 'const broken: = 2;');
   await assert.rejects(site.buildTypeScript(), /Cannot transform/);
+  await writeFile(file, Buffer.from([0xff]));
+  await assert.rejects(site.buildTypeScript(), /UTF-8/);
+  await writeFile(file, 'enum Price { Standard = 24 }');
+  await assert.rejects(site.buildTypeScript(), /erasable TypeScript/);
+  await writeFile(file, 'type Price = number;');
+  await assert.rejects(site.buildTypeScript(), /nonempty/);
   await writeFile(file, 'const price: number = 24;');
   await writeFile(join(root, 'app.js'), 'const price = 10;');
   await assert.rejects((await staticSite(root)).buildTypeScript(), /Remove app.js/);
@@ -151,7 +157,7 @@ test('TypeScript output is in memory and never replaces supplied JavaScript', as
   const response = await fetch(origin + '/app.js');
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /javascript/);
-  assert.match(await response.text(), /const price = 24/);
+  assert.match(await response.text(), /const price\s*= 24/);
   assert.equal((await fetch(origin + '/app.ts')).status, 404);
   assert.equal(await readFile(join(root, 'app.js'), 'utf8'), 'const price = 10;');
 });

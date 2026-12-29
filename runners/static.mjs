@@ -40,12 +40,19 @@ async function buildTypeScript(root, assets) {
   let bytes;
   try {
     const text = new TextDecoder('utf-8', {fatal: true}).decode(source);
-    bytes = Buffer.from(stripTypeScriptTypes(text, {mode: 'transform'}));
-  } catch {
+    // The pinned Playwright image uses Node 26, which supports strip mode only.
+    bytes = Buffer.from(stripTypeScriptTypes(text, { mode: 'strip' }));
+  } catch (error) {
     // Compiler diagnostics can contain lines of private source code.
+    if (error.code === 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX') {
+      throw new Error('Use erasable TypeScript syntax in app.ts or supply prebuilt JavaScript');
+    }
+    if (error.code !== 'ERR_INVALID_TYPESCRIPT_SYNTAX' && error.code !== 'ERR_ENCODING_INVALID_ENCODED_DATA') {
+      throw new Error('TypeScript compiler unavailable or incompatible in browser runtime');
+    }
     throw new Error('Cannot transform app.ts. Check TypeScript syntax and UTF-8 encoding');
   }
-  if (!bytes.length || bytes.length > 256 * 1024) throw new Error('app.js must be nonempty and at most 256 KiB');
+  if (!bytes.toString('utf8').trim() || bytes.length > 256 * 1024) throw new Error('app.js must be nonempty and at most 256 KiB');
   assets.set('/app.js', {type: types.get('.js'), bytes});
   return createHash('sha256').update(bytes).digest('hex');
 }

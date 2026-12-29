@@ -40,7 +40,7 @@ function Fields({plan,change,issue,imported}) {
           onChange={e=>set('build',e.target.checked?'typescript':undefined)}/>
         Build app.ts as a browser module
       </label>
-      <small>Both sites need a root app.ts and must load /app.js. CheckIT transforms TypeScript offline without installing packages or checking types.</small>
+      <small>Both sites need a root app.ts and must load /app.js. Use erasable types only. The offline build removes type annotations without installing packages or checking types.</small>
     </section>}
     {plan.kind==='web' && <WebsiteFields plan={plan} set={set} validate={validate}/>}
     <section><h3>Performance budget</h3>
