@@ -10,6 +10,9 @@ import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import { comparison } from './api.mjs';
 
+// Chromium coverage retains URL fragments. HTTP requests never send them.
+const requestURL = url => url.split('#', 1)[0];
+
 function inline(bytes, mime) {
   if (bytes.length > 400000) throw new Error('Browser artifact exceeds 400 kB');
   return `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
@@ -103,7 +106,7 @@ async function visit(browser, origin, plan, viewport, zipPath) {
   page.on('response', response => {
     if (plan.build === 'typescript' && response.ok() &&
         response.request().resourceType() === 'script' && new URL(response.url()).pathname === '/app.js' &&
-        new URL(response.url()).origin === origin) scripts.add(response.url());
+        new URL(response.url()).origin === origin) scripts.add(requestURL(response.url()));
     if (response.status() >= 400) record('Request returned HTTP ' + response.status());
   });
   // A preload can produce HTTP 200 without running the module. Match actual
@@ -116,7 +119,7 @@ async function visit(browser, origin, plan, viewport, zipPath) {
   const behavior = { steps };
   if (plan.build === 'typescript') {
     const coverage = await page.coverage.stopJSCoverage();
-    const executed = coverage.find(entry => scripts.has(entry.url) &&
+    const executed = coverage.find(entry => scripts.has(requestURL(entry.url)) &&
       entry.functions.some(fn => fn.ranges.some(range => range.count > 0)));
     behavior.compiledScriptLoaded = scripts.size > 0;
     if (!scripts.size) record('Journey did not load the compiled /app.js script');

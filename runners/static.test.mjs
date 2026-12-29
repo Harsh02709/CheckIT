@@ -186,7 +186,7 @@ test('compiled module drives the reviewed rental journey in Chromium', async t =
 
 test('a script preload alone cannot pass an otherwise identical journey', async t => {
   const sites = [];
-  for (const tag of ['<script type="module" src="/app.js"></script>', '<link rel="modulepreload" href="/app.js">']) {
+  for (const tag of ['<script type="module" src="/app.js?v=2#entry"></script>', '<link rel="modulepreload" href="/app.js">']) {
     const root = await directory(t);
     await writeFile(join(root, 'index.html'), '<!doctype html>' + tag + '<h1>Welcome</h1>');
     await writeFile(join(root, 'app.ts'), 'document.title = "Example" as string;');
