@@ -27,7 +27,7 @@ export function Empty({ children }) {
   return <p className="empty">{children}</p>
 }
 export function Install() {
-  return <a className="btn" href={guide}><Download/>Download guide</a>
+  return <a className="btn" href={guide}><Download/>Download app</a>
 }
 export function Landing() {
   return <div className="landing">
@@ -41,7 +41,7 @@ export function Landing() {
           <a className="btn primary" href="#/overview">View live demo <ArrowRight/></a>
           <a className="btn" href={guide}>Run locally</a>
         </div>
-        <small>The demo explores recorded runs. Live tests require the local app.</small>
+        <small>The demo shows recorded runs. Download the Linux app from the README to run your own tests.</small>
       </section>
       <a href="#/overview" className="preview"><img src="reports/dashboard.png" alt="Explore the CheckIT dashboard and recorded validation runs"/></a>
     </main>

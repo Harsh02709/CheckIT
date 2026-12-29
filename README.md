@@ -31,6 +31,8 @@ Open **http://127.0.0.1:3000**. Choose **New comparison**, select **HTTP API** o
 | Atlas inventory API | Same handler on two ports | Item ID changes type, stock changes and the unknown-item error changes |
 | Railway booking website | Same page on two ports | Reservation text changes and contrast drops. Review the desktop and mobile screenshots |
 
+In a website run, choose **Screenshots** and switch between the original pair, the draggable overlay and **Difference**. The highlighted PNG is generated locally from the recorded screenshots. CheckIT only displays it if the pixel count matches the original measurement.
+
 **Use only trusted, reviewed projects.** The default mode runs bundled fixtures. For your own project, see [ZIP and GitHub imports](docs/IMPORTS.md). The two opt-in Docker profiles support dependency-free Node APIs with `server.mjs` and static sites with `index.html`. For a single TypeScript module, see the [offline build guide](docs/IMPORTS.md#optional-typescript-build) and [kayak rental example](examples/typed-site). Both require enforceable resource limits. Never put credentials or personal data in manifests or responses. The [security model](docs/SECURITY.md) covers execution and storage.
 
 ## Command line

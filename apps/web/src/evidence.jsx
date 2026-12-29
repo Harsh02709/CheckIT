@@ -35,16 +35,38 @@ function FieldsChanged({check}) {
     </> : <small>No field changes.</small>}
   </div>
 }
+function Difference({check}) {
+  const [image,show] = useState(null)
+  const [failed,fail] = useState(false)
+  useEffect(()=>{
+    let stale=false
+    import('./changed-pixels.js').then(({highlight})=>highlight(check))
+      .then(url=>{ if (!stale) show(url) })
+      .catch(()=>{ if (!stale) fail(true) })
+    return ()=>{ stale=true }
+  },[check])
+  if (failed) return <p role="alert">Could not reproduce the recorded pixel comparison in this browser. Use the original screenshots for review.</p>
+  if (!image) return <p role="status">Comparing recorded screenshots…</p>
+  return <figure className="pixel-map">
+    <figcaption>
+      <span>{check.changedPixels.toLocaleString()} changed pixels highlighted on the candidate</span>
+      <a href={image} download={'changes-'+(check.index+1)+'.png'}><Download size={14}/> Save difference</a>
+    </figcaption>
+    <img src={image} alt={'Highlighted changes for '+check.name}/>
+  </figure>
+}
 function Screenshots({check}) {
-  const [split,change]=useState(false)
+  const [mode,change]=useState('pair')
   const [position,set]=useState(50)
   const visual=check.category==='visual'&&screenshot(check.baseline)&&screenshot(check.candidate)
   return <>
     {visual && <div className="switch split">
-      <button aria-pressed={!split} onClick={()=>change(false)}>Side by side</button>
-      <button aria-pressed={split} onClick={()=>change(true)}>Overlay</button>
+      <button aria-pressed={mode==='pair'} onClick={()=>change('pair')}>Side by side</button>
+      <button aria-pressed={mode==='overlay'} onClick={()=>change('overlay')}>Overlay</button>
+      {Number.isSafeInteger(check.changedPixels) &&
+        <button aria-pressed={mode==='diff'} onClick={()=>change('diff')}>Difference</button>}
     </div>}
-    {split&&visual ? <div className="overlay-images">
+    {mode==='diff' && visual ? <Difference check={check}/> : mode==='overlay' && visual ? <div className="overlay-images">
       <label>Baseline A · {position}%<input type="range" value={position} aria-label="Visible baseline width" onChange={e=>set(Number(e.target.value))}/>Candidate B</label>
       <div>
         <img src={check.candidate} alt="Candidate"/>

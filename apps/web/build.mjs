@@ -21,6 +21,8 @@ await build({
 })
 for (const file of ['index.html', 'mark.svg']) await copyFile(file, outdir + '/' + file)
 
+await copyFile('node_modules/pixelmatch/LICENSE', outdir + '/pixelmatch.LICENSE.txt')
+
 if (pages) {
   await mkdir(outdir + '/reports')
   for (const file of process.argv.includes('--capture') ? ['runs.json'] : ['runs.json', 'dashboard.png']) {

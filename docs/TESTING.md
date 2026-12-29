@@ -16,15 +16,15 @@ The scripts use separate build trees for the live application and static site. T
 | Node runner | Manifest constraints, GET timeout and response size, no redirects, typed contracts, OpenAPI subset, sample distributions, pixel changes, missing PNG and unavailable Chromium |
 | Python adapter | Corrupt and oversized input, unsafe archive entries, invalid or unavailable GitHub sources, preflight failure, resource controls, labelled cleanup and invalid plans |
 | React | Lint, report escaping, filters, project profiles, changes in nested fields |
-| Browser smoke | Local project save and launch, responsive static evidence, field diffs, metrics, historical comparisons, HTML and JSON downloads, absence of API traffic and upload forms in the public viewer |
+| Browser smoke | Local project save and launch, responsive static evidence, field values and types, assertion links, keyboard latency inspection, historical comparisons, HTML and JSON downloads, downloaded difference PNGs for both control and regression viewports, absence of API traffic and upload forms in the public viewer |
 
-The ordinary suite checks that uploads are disabled by default. On trusted main builds the workflow also runs `node runners/import-smoke.mjs api` and `node runners/import-smoke.mjs web` after the corresponding isolated CLI checks. These tests upload paired ZIPs from Chromium, check authorization, verify both archive digests in the downloaded report and require the expected regression.
+The ordinary suite checks that uploads are disabled by default. On trusted main builds the workflow also runs `node runners/import-smoke.mjs api` and `node runners/import-smoke.mjs web` after the corresponding isolated CLI checks. These tests select paired ZIPs in Chromium, revisit the source step, verify that consent resets, upload the original files and check the expected regression. They compare both archive digests against the displayed values and the downloaded report.
 
 Run `python3 adapters/tests/docker_smoke.py` on a compatible Docker host with the pinned runtime image. For static sites, pull the pinned browser image and run `python3 adapters/tests/website_smoke.py`. These checks exercise real extraction, application startup and comparison. Execution fails closed when resource controls are unavailable. See [imports](IMPORTS.md).
 
 ## Release coverage
 
-The end-to-end examples cover paired HTTP handlers, a TypeScript rental calculator, two screen sizes, real screenshots and traces, failed assertions, advisory changes, axe findings, measured latency and error counts. The [recorded results](../reports/runs.json) include one passing control and one failing regression per application type.
+The end-to-end examples cover paired HTTP handlers, a TypeScript rental calculator with per-viewport execution coverage, two screen sizes, real screenshots and traces, failed assertions, advisory changes, axe findings, measured latency and error counts. The [recorded results](../reports/runs.json) include one passing control and one failing regression per application type.
 
 The supported local deployment is Linux. Local/private execution of additional projects is limited to reviewed, dependency-free Node APIs and static sites with prebuilt assets or a single TypeScript entry point. Arbitrary builds, hosted execution, server-rendered website imports, private GitHub authentication, external identity providers and persistent API credentials, arbitrary OpenAPI documents, image sources, remote execution and multi-user access are outside the verified scope. Every new execution profile needs its own positive control and regression test.
 
