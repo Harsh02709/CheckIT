@@ -1,0 +1,27 @@
+.api-checks {min-width:0;border-top:1px solid var(--line);padding-top:18px;overflow-wrap:anywhere}
+.api-checks h3 {margin-bottom:4px}
+.api-check {margin-block:14px;padding:14px;border:1px solid var(--line);border-radius:10px}
+.api-check .row {gap:8px}
+.api-check .row button {font-size:13px}
+.api-check .row button:first-child {color:var(--accent);margin-left:-6px}
+.api-check .row button:last-child:hover:enabled {color:var(--FAIL)}
+.api-checks .row span {font-size:12px;color:var(--muted)}
+.api-checks .row .assert-error,.api-checks .assert-error {color:var(--ERROR);font-size:12px}
+.api-checks :user-invalid {border-color:var(--ERROR)}
+.api-contract {margin-top:18px;padding:14px;background:var(--bg);border-radius:9px}
+.api-contract .row {margin-top:8px}
+.api-contract .btn {margin-top:14px}
+dialog.api-assertions {width:min(710px,94vw);margin:auto;padding:22px;max-height:90dvh}
+.api-assertions p {margin-top:7px}
+.api-assertions .row {margin:0}
+.assert-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-block:20px}
+.assert-grid input {flex:none;accent-color:var(--accent)}
+.assert-grid textarea {width:100%;display:block;margin-block:8px 4px;font-size:12px}
+.assert-grid textarea:disabled {opacity:.55}
+@media(max-width:650px){
+  .assert-grid {grid-template-columns:1fr}
+  .assert-grid textarea:disabled {display:none}
+  .api-check .row span {order:3;flex-basis:100%}
+  .api-check .row button:last-child {margin-left:auto}
+  dialog.api-assertions {padding:16px}
+}
