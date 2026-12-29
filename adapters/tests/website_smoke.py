@@ -8,6 +8,7 @@ import sys
 import tempfile
 import zipfile
 
+from build_recovery import check_recovery
 from docker_smoke import GITHUB, compare
 
 
@@ -55,6 +56,7 @@ def typed_site(root):
     if list((root / "state/jobs").iterdir()):
         raise RuntimeError("Unexpected job files left behind")
     print("Website TypeScript control passed and malformed candidate stopped at Build")
+    check_recovery(root / "recovery", good, plan)
 
 
 def smoke():
