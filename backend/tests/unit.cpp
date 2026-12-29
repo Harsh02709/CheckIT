@@ -34,6 +34,8 @@ void inputs() {
                      "1.00000000000000001", "41.999999999999999999",
                      "-42.0000000000000001", "1e400", "1.23e+25"})
     rejects([&] { parse(token); });
+  expect(parse("-0.00e100001") == 0 && parse("0e-100001") == 0,
+         "A zero mantissa stays zero at every exponent");
   auto accepted = parse(R"([{"id":4.20e1},{"id":-42.0},0.1000,1e-7,5e-324])");
   expect(accepted == Json::parse(R"([{"id":42},{"id":-42},0.1,0.0000001,5e-324])"),
          "JSON number notation or scoped keys");

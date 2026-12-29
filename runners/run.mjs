@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { parseValues } from './strict-json.mjs';
 import { validatePlan } from './plan.mjs';
 import { ingest, prepare, ready, jobCredential } from './transport.mjs';
 import { functional, contracts } from './api.mjs';
@@ -37,13 +38,13 @@ async function stage(name, action) {
 
 async function run(servers) {
   const { job, inputs } = await stage('Ingestion', async () => {
-    const job = JSON.parse(await readFile(process.argv[2], 'utf8'));
+    const job = parseValues(await readFile(process.argv[2], 'utf8'));
     const inputs = await ingest(job);
     return { value: { job, inputs }, message: inputs.description };
   });
   const plan = await stage('Configuration', async () => {
     const path = new URL(`../examples/${job.kind}-baseline/checkit.json`, import.meta.url);
-    const config = Object.hasOwn(job, 'manifest') ? job.manifest : JSON.parse(await readFile(path));
+    const config = Object.hasOwn(job, 'manifest') ? job.manifest : parseValues(await readFile(path));
     if (config?.build && (job.kind !== 'web' || !['zip', 'github'].includes(job.scenario))) {
       throw new Error('Build profiles require isolated website imports');
     }

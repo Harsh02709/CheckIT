@@ -19,11 +19,17 @@ function validString(value) {
   if (/[\uD800-\uDFFF]/u.test(value)) throw new JsonIssue('Invalid Unicode in JSON string.');
 }
 
+export function parseValues(text) {
+  // JSON reports serialize -0 as 0. Match that representation in nested
+  // exact-value comparisons, where Object.is would otherwise distinguish them.
+  return JSON.parse(text, (_, value) => value === 0 ? 0 : value);
+}
+
 // Keep native syntax validation and object semantics, including "__proto__".
 // Inspect tokens as well, before a duplicate key or a rounded number can
 // silently replace a required check, assertion value or response field.
 export function strictJson(text) {
-  const result = JSON.parse(text);
+  const result = parseValues(text);
   const keys = [];
   function enter(object) {
     if (keys.length > 24) throw new JsonIssue('Use up to 24 levels of JSON nesting.');

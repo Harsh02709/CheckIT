@@ -11,6 +11,8 @@ namespace {
 std::pair<std::string, int> decimal(std::string_view token) {
   const auto split = token.find_first_of("Ee");
   std::string digits(token.substr(0, split));
+  if (digits.find_first_not_of("-0.") == digits.npos)
+    return {"0", 0};
   int power = 0;
   if (split != token.npos) {
     auto exponent = token.substr(split + 1);
@@ -27,8 +29,6 @@ std::pair<std::string, int> decimal(std::string_view token) {
   }
   // A double conversion preserves the sign except at zero.
   digits.erase(0, digits.find_first_not_of("-0"));
-  if (digits.empty())
-    return {"0", 0};
   while (digits.back() == '0') {
     digits.pop_back();
     ++power;
