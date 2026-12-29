@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kayak rentals · Tideway</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #f7f4eb; color: #103738; font: 1rem/1.5 system-ui, sans-serif; }
+main { max-width: 590px; margin: min(7vh, 58px) auto; padding: 0 18px; }
+header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 20px; }
+strong { font: bold 1.65rem Georgia, serif; letter-spacing: -.04em; }
+article { overflow: hidden; background: white; border: 1px solid #c8d3cb; border-radius: 20px; }
+svg { display: block; width: 100%; }
+.details { padding: clamp(20px, 5vw, 32px); }
+h1 { font: bold clamp(1.85rem, 6vw, 2.4rem)/1.15 Georgia, serif; margin: 0; letter-spacing: -.03em; }
+p { margin: .5rem 0 0; color: #3b5c5b; }
+.row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+       margin: 24px 0; padding-top: 22px; border-top: 1px solid #d9e2df; }
+.controls { display: flex; align-items: center; gap: 18px; font-size: 1.2rem; }
+button { cursor: pointer; width: 44px; height: 44px; border: none; border-radius: 50%; background: #135950; color: white; }
+button svg { width: 16px; margin: auto; stroke: currentColor; stroke-width: 2.5; }
+button:disabled { cursor: default; background: #e4eeeb; color: #385653; }
+button:focus-visible { outline: 3px solid #98391d; outline-offset: 3px; }
+output { display: block; border-radius: 10px; padding: 16px; text-align: center; background: #e4f2df;
+         font-weight: bold; font-variant-numeric: tabular-nums; }
+</style>
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<main>
+  <header><strong>Tideway</strong> North Pier</header>
+  <article>
+    <svg viewBox="0 0 550 184" aria-hidden="true">
+      <rect width="550" height="184" fill="#ffdeab"/>
+      <circle cx="358" cy="76" r="48" fill="#f47448"/>
+      <path d="M0 107 92 58 123 62 184 42 267 84 291 81 364 113H0" fill="#789c8e"/>
+      <path d="M0 33 78 72 103 69 190 113H0M550 56 494 74 457 96 418 101 390 113H550" fill="#205858"/>
+      <path d="M0 112H550V184H0Z" fill="#3b8882"/>
+      <path d="M293 119h130m-95 10h59m-73 10h81m-44 10h22" stroke="#ffdeab" stroke-width="3"/>
+      <path d="M35 142h66m322 21h90M73 173h111m238-50h38" stroke="#99d4bf" stroke-width="3"/>
+      <path d="M125 146q82 8 162 0l-23 13H147Z" fill="#ff8752"/>
+      <path d="M175 126l60 38" stroke="#103738" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+    <div class="details">
+      <h1>Harbor kayak rentals</h1>
+      <p>Two hours on the water, including a paddle and life jacket.</p>
+      <div class="row">
+        <div><b>Single kayak</b><p>$24 each · 4 available</p></div>
+        <div class="controls">
+          <button type="button" id="remove" aria-label="Remove one kayak">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8H15"/></svg>
+          </button>
+          <b id="quantity"></b>
+          <button type="button" id="add" aria-label="Add one kayak">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8H15M8 1V15"/></svg>
+          </button>
+        </div>
+      </div>
+      <output id="total" aria-live="polite"></output>
+    </div>
+  </article>
+</main>
+</body>
+</html>

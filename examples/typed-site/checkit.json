@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "kind": "web",
+  "build": "typescript",
+  "readyPath": "/",
+  "journey": {
+    "name": "Price a second kayak",
+    "path": "/",
+    "steps": [
+      { "selector": "#total", "text": "1 kayak · $24 total" },
+      { "selector": "#add", "click": true },
+      { "selector": "#total", "text": "2 kayaks · $48 total" }
+    ]
+  },
+  "viewports": [{ "width": 1024, "height": 720 }],
+  "maxChangedPercent": 0.5,
+  "performance": { "path": "/", "count": 20, "rps": 10, "maxP95IncreaseMs": 1500 }
+}
