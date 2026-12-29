@@ -27,7 +27,7 @@ git rev-parse HEAD > "$app/REVISION"
 git ls-files -z -- ':(glob)adapters/*.py' ':(glob)adapters/*.mjs' \
   ':(glob)runners/*.mjs' ':(exclude,glob)runners/*smoke.mjs' ':(exclude,glob)runners/*.test.mjs' \
   runners/package{,-lock}.json ':(glob)schemas/*.json' \
-  ':(glob)examples/*/checkit.json' ':(glob)examples/*/server.mjs' ':(glob)examples/*/index.html' |
+  ':(glob)examples/*/checkit.json' ':(glob)examples/*/server.mjs' ':(glob)examples/*/index.html' examples/typed-site/app.ts |
   tar --create --null --files-from=- | tar --extract --directory="$app"
 install -d "$app/apps/web"
 cp -R apps/web/dist "$app/apps/web/"

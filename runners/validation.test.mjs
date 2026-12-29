@@ -203,3 +203,11 @@ test('array paths select actual JSON indices, never JavaScript properties', asyn
   assert.equal((await functional(plan, [origin, origin]))[0].status, 'INCONCLUSIVE');
   assert.equal(contracts(plan, checks)[0].status, 'INCONCLUSIVE');
 });
+
+test('build profiles only allow the named website transform', () => {
+  assert.doesNotThrow(() => validatePlan({ ...web, build: 'typescript' }, 'web'));
+  for (const build of [false, 'npm run build', ['node'], {command:'build'}]) {
+    assert.throws(() => validatePlan({ ...web, build }, 'web'));
+  }
+  assert.throws(() => validatePlan({ ...api, build: 'typescript' }, 'api'));
+});

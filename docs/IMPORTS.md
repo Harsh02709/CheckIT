@@ -10,7 +10,7 @@ Supply an API [manifest](MANIFEST.md) as the request's `manifest` object. Keep i
 
 ## Static website profile
 
-Enable this profile separately with `--trusted-web-imports`. Package each **built** site with a root `index.html` and its local assets. Both sites use the same [website manifest](../examples/web-baseline/checkit.json). CheckIT serves exact file paths and directory indexes on two loopback ports inside the disposable browser container. It never executes build scripts, installs packages from either input or starts a server supplied by the site.
+Enable this profile separately with `--trusted-web-imports`. Package each site with a root `index.html` and its local assets. Both sites use the same [website manifest](../examples/web-baseline/checkit.json). CheckIT serves exact file paths and directory indexes on two loopback ports inside the disposable browser container. It serves prebuilt assets by default. The optional TypeScript profile below runs a fixed transform. Neither profile executes project build scripts, installs packages from the inputs or starts a server supplied by the site.
 
 Supported assets include HTML, CSS, JavaScript modules, JSON, common web images, fonts, text and web manifests. See the [extension list](../runners/static.mjs). Hidden files are ignored. The server supports GET and HEAD without a single-page app fallback. Use local assets only. External resources, frames, service workers and WebSockets are blocked. Keep readiness and performance responses under 32 KiB. Inline PNGs and repacked trace ZIPs are limited to 400 kB each. Exceeding a limit is an execution error.
 
@@ -24,6 +24,24 @@ python3 adapters/tests/website_smoke.py
 ```
 
 For the CLI, change the ZIP example below to use `"kind": "web"`, `examples/web-baseline/checkit.json` and `examples/web-{side}/index.html` stored as `index.html`. Use `--trusted-web-imports` on the comparison command. For the GitHub example select `examples/web-baseline` and `examples/web-candidate`.
+
+### Optional TypeScript build
+
+Choose **Build app.ts as a browser module** in the website form or set `"build": "typescript"` in the [manifest](MANIFEST.md). Supply a root `app.ts` (up to 128 KiB, UTF-8) alongside `index.html`. The page must load the output, for example with `<script type="module" src="/app.js"></script>`. Leave `app.js` out of both archives. An existing output is a configuration error.
+
+After isolation checks, the fixed Node transform runs inside the offline browser container. It produces a separate in-memory `/app.js` for each version, limited to 256 KiB. The Build stage records both output digests. A transform error stops the job before Chromium starts. A successful journey also needs an observed browser script response from the assigned origin for `/app.js`. Add text assertions that depend on the script's behavior.
+
+The transform uses Node’s experimental `stripTypeScriptTypes` API in transform mode. It handles one browser module per side. It does not type-check, bundle imports, process JSX, load a project configuration or run a package manager. Use prebuilt assets for projects that need those features.
+
+Try the [Tideway rental example](../examples/typed-site). From the checkout root, create a ZIP containing only the two website inputs.
+
+```sh
+mkdir -p .checkit/demo
+python3 -m zipfile -c .checkit/demo/tideway.zip examples/typed-site/index.html examples/typed-site/app.ts
+./build/checkit serve --trusted-web-imports
+```
+
+Choose **Website** and **ZIP archives**, supply this ZIP twice for a control, then load [checkit.json](../examples/typed-site/checkit.json). The journey verifies the initial price, adds a second kayak and checks that the total changes from $24 to $48.
 
 ## Archive and repository limits
 

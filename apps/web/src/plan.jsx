@@ -15,7 +15,7 @@ function Budget({label, value, min, max, step=1, update}) {
       onChange={e=>update(e.target.value==='' ? null : e.target.valueAsNumber)}/>
   </label>
 }
-function Fields({plan,change,issue}) {
+function Fields({plan,change,issue,imported}) {
   const validate=field=>input=>input?.setCustomValidity(issue?.field===field ? issue.message : '')
   const perf=plan.performance
   const set=(key,value)=>change({...plan,[key]:value})
@@ -34,6 +34,14 @@ function Fields({plan,change,issue}) {
       <small>CheckIT creates one token per run. Imported services can read CHECKIT_TEST_BEARER to verify requests.</small>
     </section>}
     {plan.kind==='api' && <ApiFields plan={plan} set={set} validate={validate}/>}
+    {plan.kind==='web' && (imported || plan.build) && <section>
+      <label className="ack">
+        <input type="checkbox" ref={validate('build')} checked={plan.build==='typescript'}
+          onChange={e=>set('build',e.target.checked?'typescript':undefined)}/>
+        Build app.ts as a browser module
+      </label>
+      <small>Both sites need a root app.ts and must load /app.js. CheckIT transforms TypeScript offline without installing packages or checking types.</small>
+    </section>}
     {plan.kind==='web' && <WebsiteFields plan={plan} set={set} validate={validate}/>}
     <section><h3>Performance budget</h3>
       <div className="pair">
@@ -48,13 +56,13 @@ function Fields({plan,change,issue}) {
   </>
 }
 
-export default function Plan({manifest,setManifest}) {
+export default function Plan({manifest,setManifest,imported}) {
   const [json,edit]=useState(false)
   const [error,warn]=useState('')
   const update=data=>setManifest(JSON.stringify(data,null,2))
   let plan
   try { plan=JSON.parse(manifest) } catch { /* Keep the raw editor usable for incomplete JSON. */ }
-  const issue=plan?.kind==='web' ? inspectWebsite(plan)
+  const issue=plan?.kind==='web' ? inspectWebsite(plan,imported)
     : plan?.kind==='api' ? inspectApi(plan)
     : {raw:true,message:'Enter a valid JSON plan for an API or website.'}
   const canEdit=!!plan?.performance && !issue?.raw
@@ -84,7 +92,7 @@ export default function Plan({manifest,setManifest}) {
     <Alert>{error}</Alert>
     {raw ? <label>checkit.json<textarea required rows={18} ref={input=>input?.setCustomValidity(issue?.message||'')}
       value={manifest} spellCheck={false} onChange={e=>{edit(true);setManifest(e.target.value)}}/></label>
-      : <Fields plan={plan} change={update} issue={issue}/>}
+      : <Fields imported={imported} plan={plan} change={update} issue={issue}/>}
     <Alert>{issue?.message}</Alert>
   </>
 }

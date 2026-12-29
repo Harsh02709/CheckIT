@@ -1,6 +1,6 @@
 # Verification
 
-Run from a clean Linux checkout with a supported toolchain. The build and tests must finish without errors.
+Run from a clean Linux checkout with a supported toolchain. Use Node 24 for development. Testing the optional TypeScript transform requires Node 22.13 or newer. The build and tests must finish without errors.
 
 ```sh
 bash scripts/build.sh
@@ -24,9 +24,9 @@ Run `python3 adapters/tests/docker_smoke.py` on a compatible Docker host with th
 
 ## Release coverage
 
-The end-to-end examples cover paired HTTP handlers, two screen sizes, real screenshots and traces, failed assertions, advisory changes, axe findings, measured latency and error counts. The [recorded results](../reports/runs.json) include one passing control and one failing regression per application type.
+The end-to-end examples cover paired HTTP handlers, a TypeScript rental calculator, two screen sizes, real screenshots and traces, failed assertions, advisory changes, axe findings, measured latency and error counts. The [recorded results](../reports/runs.json) include one passing control and one failing regression per application type.
 
-The supported local deployment is Linux. Local/private execution of additional projects is limited to reviewed, dependency-free Node APIs and prebuilt static sites. Arbitrary builds, hosted execution, server-rendered website imports, private GitHub authentication, external identity providers and persistent API credentials, arbitrary OpenAPI documents, image sources, remote execution and multi-user access are outside the verified scope. Every new execution profile needs its own positive control and regression test.
+The supported local deployment is Linux. Local/private execution of additional projects is limited to reviewed, dependency-free Node APIs and static sites with prebuilt assets or a single TypeScript entry point. Arbitrary builds, hosted execution, server-rendered website imports, private GitHub authentication, external identity providers and persistent API credentials, arbitrary OpenAPI documents, image sources, remote execution and multi-user access are outside the verified scope. Every new execution profile needs its own positive control and regression test.
 
 ## Refresh public evidence
 

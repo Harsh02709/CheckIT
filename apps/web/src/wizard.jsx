@@ -126,7 +126,7 @@ export default function Wizard({ health, refresh }) {
           </button>)}</div>
         {!allowed && <p>Imports need local Docker isolation. {blocked || 'Check the controller in Settings.'}</p>}
         {custom && <p>{website
-          ? 'Provide a prebuilt static site with index.html and local assets. No external network or server scripts.'
+          ? 'Provide index.html and local assets. You can build a single app.ts in the next step. External network access and server scripts are disabled.'
           : 'Provide a Node.js server.mjs listening on port 3000 with built-in modules only.'} <a href={repo+'/blob/main/docs/IMPORTS.md'}>See requirements ↗</a></p>}
         {scenario==='github' && <>
           {['repository','baselineRef','candidateRef'].map((key,i)=><label key={key}>{['GitHub repository','Baseline ref','Candidate ref'][i]}<input required placeholder={['owner/repo','main','feature'][i]} value={source[key]||''} onChange={e=>set(key,e.target.value.trim())}/></label>)}
@@ -144,7 +144,7 @@ export default function Wizard({ health, refresh }) {
       </> : <>
         <h2>{project.trim()||example} · {sources.find(s=>s[0]===scenario)[1]}</h2>
         <p>Set application paths, expected behavior and budgets in the JSON test plan. Do not enter secrets. <a href={repo+'/blob/main/docs/MANIFEST.md'}>Manifest guide ↗</a></p>
-        <Plan manifest={manifest} setManifest={setManifest}/>
+        <Plan imported={custom} manifest={manifest} setManifest={setManifest}/>
         <div className="profile-edit">
           <div className="row">
             <button type="button" className="btn" onClick={save}>{projects.some(p=>p.project===projectName)?'Update saved project':'Save project'}</button>

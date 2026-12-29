@@ -23,6 +23,13 @@ Coverage expected(const Json &run, std::set<std::string> &required) {
                      "Archive extraction", "Isolated startup"});
   if (run.at("kind") == "web") {
     required.insert({"Browser", "Accessibility", "Visual"});
+    if (plan.contains("build")) {
+      require(
+          plan.at("build") == "typescript" &&
+              (run.at("scenario") == "zip" || run.at("scenario") == "github"),
+          "isolated website build");
+      required.insert("Build");
+    }
     for (size_t i = 0; i < plan.at("viewports").size(); i++) {
       for (auto name : {"browser", "accessibility", "visual"})
         keys.emplace(name, i);
@@ -135,6 +142,9 @@ void verifyObservation(const Json &item, const Json &run, size_t index) {
       auto &trace = item.at("traces").at(side).get_ref<const std::string &>();
       require(artifact::trace(trace), "browser trace archive");
       verifyJourney(obs, plan.at("journey").at("steps"));
+      if (plan.contains("build") && obs.at("errors").empty())
+        require(obs.at("compiledScriptLoaded") == true,
+                "compiled browser script");
     } else if (category == "accessibility")
       verifyAccessibility(obs);
     if (!obs.at("errors").empty())

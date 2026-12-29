@@ -6,7 +6,7 @@ Use the same plan for both versions. A JSON plan describes assertions and a boun
 
 - **Built-in API** uses the reviewed Atlas HTTP handlers. The runner opens two ephemeral loopback listeners and hashes each source file for the activity log. The handlers require only Node built-ins.
 - **Built-in website** serves the reviewed Waypost pages locally. Chromium loads one clean context per version and viewport. The local browser runner is suitable only for these trusted fixtures.
-- **Imported website** serves prebuilt sites from read-only mounts inside an offline Playwright container. See [source profiles and limits](IMPORTS.md).
+- **Imported website** serves local assets inside an offline Playwright container. Optional `"build": "typescript"` transforms one root `app.ts` into a browser module in memory. Omit this field for prebuilt sites. See [source profiles and limits](IMPORTS.md).
 - **Imported API** expects the source adapter to provision both services. The runner receives two controller-issued IPv4 loopback origins and never imports application code from either source. No arbitrary build or start instruction is supported.
 
 In a control comparison two instances of the same baseline run independently. Regression comparisons use the bundled candidate. Editing a fixture changes the comparison itself. Keep reviewed fixture source and validation code distinct from uploaded artifacts.
@@ -19,7 +19,7 @@ A failing baseline assertion makes that check inconclusive. A candidate violatin
 
 ## HTTP checks
 
-Provide one to ten `tests`. Each requires a name, path, expected status and a JSON response with an application/json content type. The following fields support additional assertions.
+Use **Add check** and **Edit assertions** in the dashboard or provide one to ten `tests` in JSON. Each requires a name, path, expected status and a JSON response with an application/json content type. The following fields support additional assertions.
 
 | Field | Meaning |
 | --- | --- |

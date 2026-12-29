@@ -33,8 +33,9 @@ export function nextSize(views) {
   return presets.find(size=>!views.some(v=>v.width===size.width && v.height===size.height))
 }
 
-export function inspectWebsite(plan) {
+export function inspectWebsite(plan,imported=false) {
   const raw = message=>({raw:true, message})
+  if ('build' in plan && plan.build!==schema.properties.build.const) return raw('The only supported website build is typescript.')
   const items = plan.journey?.steps
   const views = plan.viewports
   const perf = plan.performance
@@ -54,6 +55,7 @@ export function inspectWebsite(plan) {
       return raw(`Step ${i+1} needs a selector and exactly one action. Choose click, text or fill.`)
     }
   }
+  if (plan.build && !imported) return {field:'build',message:'Turn off the TypeScript build or select ZIP archives or GitHub refs.'}
   if (!items.length) return {field:'name', message:'Add at least one step to the journey.'}
   if (!views.length) return {field:'name', message:'Add at least one viewport.'}
   const name = plan.journey.name

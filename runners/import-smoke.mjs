@@ -33,6 +33,15 @@ async function upload(page, kind) {
     });
   }
   await page.getByRole('button', {name: 'Configure tests'}).click();
+  const build = page.getByRole('checkbox', {name: /Build app.ts/});
+  if (kind === 'web') {
+    await build.check();
+    await page.getByRole('button', {name: 'JSON plan'}).click();
+    const raw = page.getByRole('textbox', {name: 'checkit.json'});
+    assert.equal(JSON.parse(await raw.inputValue()).build, 'typescript');
+    await page.getByRole('button', {name: 'Form', exact: true}).click();
+    await build.uncheck();
+  } else assert.equal(await build.count(), 0);
   const consent = page.getByRole('checkbox', {name: /I reviewed both sources/});
   assert(await consent.evaluate(input => input.validity.valueMissing));
   await consent.check();

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 
 const groups = [
   ['Sources','Source intake','Import configuration','Archive extraction','Ingestion','Configuration'],
-  ['Startup','Isolated startup','Preparation','Readiness'],
+  ['Startup','Isolated startup','Build','Preparation','Readiness'],
   ['Checks','Functional','Contract','Browser','Accessibility','Visual','Performance'],
   ['Report','Evidence','Report']
 ]

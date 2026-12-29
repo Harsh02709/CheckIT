@@ -264,6 +264,24 @@ void browser_evidence() {
   auto pixels = viewport.at("width").get<int>() * viewport.at("height").get<int>();
   change(visual.at("changedPixels"), pixels + 1);
 
+  auto typed = control;
+  typed["manifest"]["build"] = "typescript";
+  rejects([&] { decision(typed); });
+  typed["scenario"] = "zip";
+  for (auto name : {"Import configuration", "Source intake", "Archive extraction",
+                    "Isolated startup"})
+    stage(typed, {{"name", name}, {"status", "PASS"}, {"durationMs", 1}});
+  rejects([&] { decision(typed); });
+  stage(typed, {{"name", "Build"}, {"status", "PASS"}, {"durationMs", 1}});
+  rejects([&] { decision(typed); });
+  for (auto &item : typed["checks"])
+    if (item["category"] == "browser")
+      for (auto side : {"baseline", "candidate"})
+        item[side]["compiledScriptLoaded"] = true;
+  expect(decision(typed) == "PASS", "Compiled scripts at both viewports");
+  check(typed, "browser")["candidate"]["compiledScriptLoaded"] = false;
+  rejects([&] { decision(typed); });
+
   // A measured visual change alone remains advisory.
   visual = check(regression, "visual");
   expect(decision(control) == "PASS", "Visual-only findings are advisory");

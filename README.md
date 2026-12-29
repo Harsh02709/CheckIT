@@ -17,7 +17,7 @@ git clone https://github.com/Harsh02709/CheckIT.git
 cd CheckIT
 ```
 
-Use Linux with a current C++20 compiler (GCC 13+), glibc 2.34+, Make, CMake 3.22+, Python 3.10+, Node.js 22.12+ and npm. Node 24 is recommended. The build downloads pinned native dependencies, installs both npm lockfiles, and uses system Chromium or installs Playwright Chromium. On a minimal Linux system, install Chromium's OS dependencies as described in [deployment](docs/DEPLOYMENT.md).
+Use Linux with a current C++20 compiler (GCC 13+), glibc 2.34+, Make, CMake 3.22+, Python 3.10+, Node.js 22.12+ and npm. Use Node 24 for development and the full test suite. The build downloads pinned native dependencies, installs both npm lockfiles, and uses system Chromium or installs Playwright Chromium. On a minimal Linux system, install Chromium's OS dependencies as described in [deployment](docs/DEPLOYMENT.md).
 
 ```sh
 bash scripts/build.sh
@@ -31,7 +31,7 @@ Open **http://127.0.0.1:3000**. Choose **New comparison**, select **HTTP API** o
 | Atlas inventory API | Same handler on two ports | Item ID changes type, stock changes and the unknown-item error changes |
 | Railway booking website | Same page on two ports | Reservation text changes and contrast drops. Review the desktop and mobile screenshots |
 
-**Use only trusted, reviewed projects.** The default mode runs bundled fixtures. For your own project, see [ZIP and GitHub imports](docs/IMPORTS.md). The two opt-in Docker profiles support dependency-free Node APIs with `server.mjs` and prebuilt static sites with `index.html`. Both require enforceable resource limits. Never put credentials or personal data in manifests or responses. The [security model](docs/SECURITY.md) covers execution and storage.
+**Use only trusted, reviewed projects.** The default mode runs bundled fixtures. For your own project, see [ZIP and GitHub imports](docs/IMPORTS.md). The two opt-in Docker profiles support dependency-free Node APIs with `server.mjs` and static sites with `index.html`. For a single TypeScript module, see the [offline build guide](docs/IMPORTS.md#optional-typescript-build) and [kayak rental example](examples/typed-site). Both require enforceable resource limits. Never put credentials or personal data in manifests or responses. The [security model](docs/SECURITY.md) covers execution and storage.
 
 ## Command line
 
@@ -65,7 +65,7 @@ Cancellation is recorded separately. A visual change alone is advisory. Even a P
 bash scripts/test.sh
 ```
 
-The test script checks the C++ controller, runner, import policy, frontend, live dashboard and read-only site. Run the [Docker smoke test](docs/IMPORTS.md) separately on a compatible host. The public build is a static viewer of four recorded comparisons. It cannot launch jobs or accept uploads.
+The test script checks the C++ controller, runner, import policy, frontend, live dashboard and read-only site. The dashboard lets you add GET checks, edit JSON and field assertions, and configure browser actions and viewport sizes. The release report links stages to their evidence and lists missing checks after an interruption. Run the [Docker smoke test](docs/IMPORTS.md) separately on a compatible host. The public build is a static viewer of four recorded comparisons. It cannot launch jobs or accept uploads.
 
 - [Architecture and design decisions](docs/ARCHITECTURE.md)
 - [Test plans and limits](docs/MANIFEST.md) · [JSON schema](schemas/checkit.schema.json)

@@ -98,14 +98,24 @@ async function visit(browser, origin, plan, viewport, zipPath) {
     if (msg.type() === 'error') record('Console: ' + msg.text());
   });
   page.on('requestfailed', r => record('Failed request: ' + r.failure()?.errorText));
+  let compiledScriptLoaded = false;
   page.on('response', response => {
+    if (plan.build === 'typescript' && response.ok() &&
+        response.request().resourceType() === 'script' && new URL(response.url()).pathname === '/app.js' &&
+        new URL(response.url()).origin === origin) compiledScriptLoaded = true;
     if (response.status() >= 400) record('Request returned HTTP ' + response.status());
   });
   await context.tracing.start({ snapshots: true, screenshots: false, sources: false });
   const steps = await perform(page, plan.journey, origin, errors);
   const screenshot = await page.screenshot({ animations: 'disabled', timeout: 4000 });
   await context.tracing.stop({ path: zipPath });
-  return { page, behavior: { steps, errors: [...errors] }, screenshot, trace: await traceData(zipPath) };
+  const behavior = { steps };
+  if (plan.build === 'typescript') {
+    behavior.compiledScriptLoaded = compiledScriptLoaded;
+    if (!compiledScriptLoaded) record('Journey did not load the compiled /app.js script');
+  }
+  behavior.errors = [...errors];
+  return { page, behavior, screenshot, trace: await traceData(zipPath) };
 }
 
 async function audit({ page }) {

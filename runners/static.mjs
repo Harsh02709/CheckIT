@@ -1,5 +1,6 @@
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { extname, join } from 'node:path';
 
 const types = new Map(Object.entries({
@@ -21,6 +22,33 @@ const headers = {
     "frame-src 'none'", "frame-ancestors 'none'", "object-src 'none'", "worker-src 'none'",
   ].join('; '),
 };
+
+// Transform one fixed entry point into an in-memory module. Never import the
+// result into Node, resolve a package or run compiler options from the site.
+async function buildTypeScript(root, assets) {
+  if (assets.has('/app.js')) throw new Error('Remove app.js before enabling the TypeScript build');
+  const file = join(root, 'app.ts');
+  const info = await lstat(file).catch(error => {
+    if (error.code === 'ENOENT') throw new Error('TypeScript build requires app.ts at the site root');
+    throw error;
+  });
+  if (!info.isFile() || info.size > 128 * 1024) throw new Error('Expected a regular app.ts up to 128 KiB');
+  const source = await readFile(file, {flag: constants.O_RDONLY | constants.O_NOFOLLOW});
+  if (source.length !== info.size) throw new Error('TypeScript input changed during preparation');
+  const { stripTypeScriptTypes } = await import('node:module');
+  if (!stripTypeScriptTypes) throw new Error('Node TypeScript support unavailable in browser runtime');
+  let bytes;
+  try {
+    const text = new TextDecoder('utf-8', {fatal: true}).decode(source);
+    bytes = Buffer.from(stripTypeScriptTypes(text, {mode: 'transform'}));
+  } catch {
+    // Compiler diagnostics can contain lines of private source code.
+    throw new Error('Cannot transform app.ts. Check TypeScript syntax and UTF-8 encoding');
+  }
+  if (!bytes.length || bytes.length > 256 * 1024) throw new Error('app.js must be nonempty and at most 256 KiB');
+  assets.set('/app.js', {type: types.get('.js'), bytes});
+  return createHash('sha256').update(bytes).digest('hex');
+}
 
 // Snapshot only the supported assets from a read-only mount. Requests look up
 // exact keys in memory and never select a filesystem path or a Node module.
@@ -55,6 +83,7 @@ export async function staticSite(root) {
   if (!assets.has('/index.html')) throw new Error('Static website requires index.html at the root');
 
   return {
+    buildTypeScript: () => buildTypeScript(root, assets),
     handler(req, res) {
       if (req.headers.host !== '127.0.0.1:' + req.socket.localPort) return res.writeHead(400).end();
       if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405, { allow: 'GET, HEAD' }).end();

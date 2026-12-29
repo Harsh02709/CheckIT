@@ -8,6 +8,7 @@
     "version": { "const": 1 },
     "kind": { "enum": ["api", "web"] },
     "authentication": { "const": "job-bearer" },
+    "build": { "const": "typescript" },
     "readyPath": { "$ref": "#/definitions/path" },
     "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 3000 },
     "performance": {
@@ -115,7 +116,7 @@
     "maxChangedPercent": { "type": "number", "minimum": 0, "maximum": 100 }
   },
   "if": { "properties": { "kind": { "const": "api" } } },
-  "then": { "required": ["tests"], "properties": { "journey": false, "viewports": false, "maxChangedPercent": false } },
+  "then": { "required": ["tests"], "properties": { "build": false, "journey": false, "viewports": false, "maxChangedPercent": false } },
   "else": { "required": ["journey", "viewports", "maxChangedPercent"], "properties": { "tests": false, "openapi": false, "authentication": false } },
   "definitions": {
     "path": { "type": "string", "pattern": "^/(?!/)[a-zA-Z0-9_./~?&=%+-]{0,199}$" },

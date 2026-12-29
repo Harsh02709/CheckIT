@@ -129,3 +129,50 @@ test('the browser records blocked off-origin requests and bounds console diagnos
   assert(check.candidate.errors.includes('Additional browser diagnostics omitted'));
   assert.equal(check.candidate.errors.length, 21);
 });
+
+// These are local, reviewed fixtures. Imported projects only reach this code
+// through the offline browser container after its isolation checks.
+test('TypeScript output is in memory and never replaces supplied JavaScript', async t => {
+  const root = await directory(t);
+  await writeFile(join(root, 'index.html'), '<h1>Site</h1>');
+  const site = await staticSite(root);
+  await assert.rejects(site.buildTypeScript(), /requires app.ts/);
+  const file = join(root, 'app.ts');
+  await writeFile(file, Buffer.alloc(128 * 1024 + 1));
+  await assert.rejects(site.buildTypeScript(), /128 KiB/);
+  await writeFile(file, 'const broken: = 2;');
+  await assert.rejects(site.buildTypeScript(), /Cannot transform/);
+  await writeFile(file, 'const price: number = 24;');
+  await writeFile(join(root, 'app.js'), 'const price = 10;');
+  await assert.rejects((await staticSite(root)).buildTypeScript(), /Remove app.js/);
+  const digest = await site.buildTypeScript();
+  assert.match(digest, /^[a-f0-9]{64}$/);
+  const [origin] = await serve(t, [site]);
+  const response = await fetch(origin + '/app.js');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /javascript/);
+  assert.match(await response.text(), /const price = 24/);
+  assert.equal((await fetch(origin + '/app.ts')).status, 404);
+  assert.equal(await readFile(join(root, 'app.js'), 'utf8'), 'const price = 10;');
+});
+
+test('compiled module drives the reviewed rental journey in Chromium', async t => {
+  const root = fileURLToPath(new URL('../examples/typed-site/', import.meta.url));
+  const typed = JSON.parse(await readFile(join(root, 'checkit.json'), 'utf8'));
+  const pair = await Promise.all([staticSite(root), staticSite(root)]);
+  const digests = await Promise.all(pair.map(site => site.buildTypeScript()));
+  assert.equal(digests[0], digests[1]);
+  const origins = await serve(t, pair);
+  const session = new BrowserSession();
+  t.after(() => session.close());
+  const [behavior] = await session.journeys(typed, origins);
+  for (const side of [behavior.baseline, behavior.candidate]) {
+    assert.deepEqual(side.errors, []);
+    assert.equal(side.compiledScriptLoaded, true);
+    assert.equal(side.steps.at(-1).actual, '2 kayaks · $48 total');
+  }
+  const [audit] = await session.accessibility();
+  assert.deepEqual(audit.baseline.errors, []);
+  assert.equal(audit.status, 'PASS');
+  assert.equal(session.visual(typed.maxChangedPercent)[0].changedPixels, 0);
+});

@@ -62,3 +62,12 @@ test('malformed and oversize structures stay in the raw editor',()=>{
     assert.ok(inspectWebsite({...fixture(),...patch}))
   }
 })
+
+test('TypeScript is explicit and only available to imported websites',()=>{
+  const plan={...fixture(),build:'typescript'}
+  assert.equal(inspectWebsite(plan,true),null)
+  assert.equal(inspectWebsite(plan,false).field,'build')
+  for (const build of ['npm install',{},false,1]) {
+    assert.equal(inspectWebsite({...plan,build},true).raw,true)
+  }
+})

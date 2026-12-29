@@ -20,6 +20,8 @@ class PackageTest(unittest.TestCase):
             subprocess.run(["tar", "-xzf", BUILD / ARCHIVE], cwd=directory, check=True)
             app = Path(directory) / "CheckIT"
             launcher = app / "checkit"
+            for name in ["app.ts", "index.html", "checkit.json"]:
+                self.assertTrue((app / "examples/typed-site" / name).is_file(), name)
             for path in [".git", ".env", ".checkit", "reports", "apps/web/node_modules",
                          "adapters/tests", "runners/ui-smoke.mjs"]:
                 self.assertFalse((app / path).exists(), path)

@@ -44,8 +44,25 @@ async function run(servers) {
   const plan = await stage('Configuration', async () => {
     const path = new URL(`../examples/${job.kind}-baseline/checkit.json`, import.meta.url);
     const config = Object.hasOwn(job, 'manifest') ? job.manifest : JSON.parse(await readFile(path));
+    if (config?.build && (job.kind !== 'web' || !['zip', 'github'].includes(job.scenario))) {
+      throw new Error('Build profiles require isolated website imports');
+    }
     return { value: validatePlan(config, job.kind), message: 'Validated CheckIT manifest v1' };
   });
+  if (plan.build === 'typescript') {
+    await stage('Build', async () => {
+      const outputs = [];
+      for (const [i, side] of ['baseline', 'candidate'].entries()) {
+        try {
+          const digest = await inputs.sources[i].buildTypeScript();
+          outputs.push(side + ' SHA-256 ' + digest);
+        } catch (error) {
+          throw new Error(side + ' build failed. ' + error.message);
+        }
+      }
+      return { message: 'Transformed app.ts to app.js · ' + outputs.join(' · ') };
+    });
+  }
   const bearer = jobCredential(plan, Boolean(inputs.urls));
   const origins = await stage('Preparation', async () => ({
     value: await prepare(inputs, servers, bearer),
