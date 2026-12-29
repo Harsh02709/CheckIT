@@ -21,6 +21,7 @@ export async function checkHistory(page, url) {
     await outcomes.waitFor({state: 'detached'});
     await chooser.selectOption(String(prior));
     await outcomes.waitFor();
+    await page.getByRole('button', {name: 'Changed ' + changed}).click();
     const evidence = outcomes.locator('tbody tr').first().getByRole('link').first();
     const href = await evidence.getAttribute('href');
     assert.equal(href, '#/run/'+prior+'/tests/0');
@@ -29,6 +30,11 @@ export async function checkHistory(page, url) {
     assert.equal(new URL(page.url()).hash,href);
     assert.equal(await page.locator('.evidence[open]').count(),1);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.goBack();
+    await outcomes.waitFor();
+    assert.equal(await chooser.inputValue(), String(prior));
+    assert.equal(await page.getByRole('button', {name:'Changed '+changed}).getAttribute('aria-pressed'),'true');
+    assert.equal(await outcomes.locator('tbody tr').count(), changed);
   }
   await page.setViewportSize(viewport);
 }

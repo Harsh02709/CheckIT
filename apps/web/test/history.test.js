@@ -67,6 +67,7 @@ test('matching GitHub workloads require the same project directories on each sid
   const a = {...control,scenario:'github',repository:'owner/shop',baselineRoot:'inventory',candidateRoot:'inventory',candidateRef:'issue-1'}
   const b = {...a,id:101,candidateRef:'issue-2'}
   assert.ok(compareHistory(a,b).rows)
+  assert.equal(suggestedRun(b,[{...a,id:100,baselineRoot:'other'},a]),a)
   for (const change of [{baselineRoot:'billing'},{candidateRoot:'billing'},{candidateRoot:undefined}]) {
     assert.match(compareHistory(a,{...b,...change}).reason,/directories/)
   }

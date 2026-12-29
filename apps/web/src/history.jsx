@@ -43,8 +43,7 @@ function Outcome({check,run}) {
   </td>
 }
 
-function Outcomes({rows, changed, selected, current}) {
-  const [onlyChanges, filter] = useState(false)
+function Outcomes({rows, changed, selected, current, onlyChanges, filter}) {
   return <>
     <div className="toolbar">
       <h2>Check outcomes</h2>
@@ -105,7 +104,20 @@ function Measurements({selected,current}) {
 
 export default function HistoryComparison({run,runs}) {
   const options = historyOptions(run,runs)
-  const [id, choose] = useState(()=>String(suggestedRun(run,options)?.id ?? ''))
+  // Preserve the exact pair and filter on Back from an evidence link.
+  // Only numeric IDs and a flag belong in this navigation entry.
+  const [view, setView] = useState(()=>{
+    const saved = window.history.state?.comparison
+    return saved?.runId===run.id ? saved : {
+      runId:run.id, id:String(suggestedRun(run,options)?.id ?? ''), onlyChanges:false
+    }
+  })
+  const {id,onlyChanges}=view
+  function choose(id,onlyChanges=false) {
+    const comparison = {runId:run.id,id,onlyChanges}
+    window.history.replaceState({...window.history.state,comparison},'')
+    setView(comparison)
+  }
   if (active(run)) return <Empty>Wait for this run to finish before comparing results.</Empty>
   if (!options.length) return <Empty>There are no other finished {label(run.kind)} runs to compare.</Empty>
   const selected = options.find(r=>String(r.id)===id)
@@ -124,7 +136,7 @@ export default function HistoryComparison({run,runs}) {
         <RunCard run={run} title="This run"/>
       </div>
       {comparison.reason ? <Explanation {...comparison}/> : <>
-        <Outcomes key={selected.id} {...comparison} selected={selected} current={run}/>
+        <Outcomes {...comparison} selected={selected} current={run} onlyChanges={onlyChanges} filter={value=>choose(id,value)}/>
         <Measurements selected={selected} current={run}/>
       </>}
     </>}

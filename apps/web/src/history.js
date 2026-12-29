@@ -10,7 +10,9 @@ export function historyOptions(current, runs) {
 export function suggestedRun(current, options) {
   // The archive is newest first. Keep the same selection across subsequent refreshes.
   const project = options.filter(run => run.project === current.project && complete(run))
-  return project.find(run => run.id < current.id) ?? project.at(-1)
+  const compatible = project.filter(run => compareHistory(run,current).rows)
+  const choices = compatible.length ? compatible : project
+  return choices.find(run => run.id < current.id) ?? choices.at(-1)
 }
 
 function byCheck(checks, indexed) {
