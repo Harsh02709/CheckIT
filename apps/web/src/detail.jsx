@@ -25,7 +25,7 @@ function Score({run}) {
     <p>{kinds[run.scenario]} · {label(run.kind)} · {duration(run.durationMs)}</p>
     <p>{explanation}</p>
     <div className="row"><CircleCheck/>{passed} of {total} recorded checks passed</div>
-    <div className="row"><CircleSlash/>{blockers.length} unresolved requirements</div>
+    <div className="row"><CircleSlash/>{blockers.length} recorded blocking findings</div>
     <div className="row"><Info/>{advisory.length} advisory findings</div>
     {!total && <p>No checks recorded. No release approval.</p>}
     {missing===null && ['ERROR','CANCELLED'].includes(run.status) && <p>Plan coverage unavailable.</p>}

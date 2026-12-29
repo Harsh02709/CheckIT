@@ -40,7 +40,7 @@ img{max-width:100%}section>div>div{width:49%}pre{white-space:pre-wrap;background
 <body><b>CheckIT · Release report</b><h1>${title} · ${escape(run.status)}</h1>
 <p>${escape(run.createdAt)} · ${escape(run.kind)} · ${escape(run.scenario)} · ${duration(run.durationMs)}</p>
 <p>${escape(explanation||'')}</p><p>${escape(run.error||'')}</p>
-<p>${scores.passed} of ${scores.total} recorded checks passed · ${scores.blockers.length} unresolved requirements · ${scores.advisory.length} advisory findings</p>
+<p>${scores.passed} of ${scores.total} recorded checks passed · ${scores.blockers.length} recorded blocking findings · ${scores.advisory.length} advisory findings</p>
 ${list('Missing evidence',missing)}${list('Skipped checks',skipped)}
 ${sources.length ? '<h2>Source versions</h2>'+escape(run.repository||'ZIP archives')+sources.join('') : ''}
 <h2>Stages</h2><ol>${stages.join('')}</ol>

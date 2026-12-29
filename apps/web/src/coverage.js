@@ -43,3 +43,21 @@ export function coverage(run) {
   expect('performance', 0, 'Latency and reliability')
   return { explanation, skipped, missing }
 }
+
+// A visual threshold alone is advisory, even if the Visual stage reports FAIL.
+// Higher-priority blocking outcomes keep their original labels in the diagram.
+const groups = [
+  ['Sources','Source intake','Import configuration','Archive extraction','Ingestion','Configuration'],
+  ['Startup','Isolated startup','Build','Preparation','Readiness'],
+  ['Checks','Functional','Contract','Browser','Accessibility','Visual','Performance'],
+  ['Report','Evidence','Report']
+]
+
+const priority = ['ERROR','FAIL','RUNNING','INCONCLUSIVE','CANCELLED','ADVISORY','PASS','SKIPPED']
+export function groupsFor(stages) {
+  return groups.map(([name,...names])=>{
+    const statuses = stages.filter(stage=>names.includes(stage.name))
+      .map(stage=>stage.name==='Visual' && stage.status==='FAIL' ? 'ADVISORY' : stage.status)
+    return {name,status:priority.find(status=>statuses.includes(status))}
+  })
+}
