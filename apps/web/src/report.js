@@ -1,4 +1,5 @@
 import { duration, tally } from './data.js'
+import { coverage } from './coverage.js'
 
 export const screenshot = value => typeof value==='string' && /^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(value)
 export const trace = value => typeof value==='string' && /^data:application\/zip;base64,[a-zA-Z0-9+/]+=*$/.test(value)
@@ -14,6 +15,15 @@ function observation(check,key) {
 
 export function htmlReport(run) {
   const scores=tally(run.checks)
+  const {explanation,missing,skipped}=coverage(run)
+  const list=(title,items)=>items?.length
+    ? '<h3>'+title+'</h3><ul>'+items.map(name=>'<li>'+escape(name)+'</li>').join('')+'</ul>' : ''
+  const stages=run.stages.map(stage=>{
+    const links=(stage.checkRefs ?? []).filter(index=>Number.isSafeInteger(index) && run.checks[index])
+      .map(index=>'<a href="#check-'+index+'">'+escape(run.checks[index].name)+'</a>')
+    return '<li>'+escape(stage.name)+' · '+escape(stage.status)+' · '+duration(stage.durationMs)+
+      '<br>'+escape(stage.message)+(links.length ? '<br>'+links.join(' · ') : '')+'</li>'
+  })
   const title=escape(run.project)+' · #'+escape(run.id)
   return `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -25,13 +35,15 @@ img{max-width:100%}section>div>div{width:49%}pre{white-space:pre-wrap;background
 @media(max-width:640px){section>div{display:block}section>div>div{width:100%}}</style>
 <body><b>CheckIT · Release report</b><h1>${title} · ${escape(run.status)}</h1>
 <p>${escape(run.createdAt)} · ${escape(run.kind)} · ${escape(run.scenario)} · ${duration(run.durationMs)}</p>
-<p>${escape(run.error||'')}</p>
-<p>${scores.passed} of ${scores.total} checks passed · ${scores.blockers.length} unresolved requirements · ${scores.advisory.length} advisory findings</p>
-<h2>Stages</h2><ol>${run.stages.map(s=>`<li>${escape(s.name)} · ${escape(s.status)} · ${duration(s.durationMs)}<br>${escape(s.message)}</li>`).join('')}</ol>
-<h2>Evidence</h2>${run.checks.map(check=>`<section><h3>${escape(check.name)} · ${escape(check.status)}</h3>
+<p>${escape(explanation||'')}</p><p>${escape(run.error||'')}</p>
+<p>${scores.passed} of ${scores.total} recorded checks passed · ${scores.blockers.length} unresolved requirements · ${scores.advisory.length} advisory findings</p>
+${list('Missing evidence',missing)}${list('Skipped checks',skipped)}
+<h2>Stages</h2><ol>${stages.join('')}</ol>
+<h2>Evidence</h2>${run.checks.map((check,index)=>`<section id="check-${index}"><h3>${escape(check.name)} · ${escape(check.status)}</h3>
 <p>${check.blocking?'Required':'Advisory'} · ${escape(check.category)} · ${escape(check.message)}</p>
 <div>${observation(check,'baseline')}${observation(check,'candidate')}</div></section>`).join('')}
-<h2>Performance</h2><pre>${escape(JSON.stringify(run.metrics ?? 'Unavailable',null,2))}</pre></body></html>`
+<h2>Performance</h2><pre>${escape(JSON.stringify(run.metrics ?? 'Unavailable',null,2))}</pre>
+<h2>Validation plan</h2><pre>${escape(JSON.stringify(run.manifest ?? 'Unavailable',null,2))}</pre></body></html>`
 }
 export function download(run,format) {
   const value=format==='html' ? htmlReport(run) : JSON.stringify(run,null,2)

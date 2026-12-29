@@ -198,6 +198,9 @@ dialog input {flex:1}
 .score p:last-child {margin-bottom:0}
 .score .row {padding:11px 0;border-top:1px solid var(--line);font-size:13px}
 .score .row svg {color:var(--quiet)}
+.score .coverage {border-top:1px solid var(--line);padding-block:12px;font-size:13px;overflow-wrap:anywhere}
+.score .coverage summary {cursor:pointer;font-weight:600}
+.score .coverage ul {padding-left:20px;color:var(--muted);margin:10px 0 0;line-height:1.65}
 .stages h2 {margin-bottom:14px}
 .stages>div {border-top:1px solid var(--line);padding:14px 0;font-size:13px}
 .stages>div:last-child {padding-bottom:0}

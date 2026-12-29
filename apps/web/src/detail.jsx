@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, Download, Square, CircleCheck, CircleSlash, Info } from 'lucide-react'
 import { read, post, active, duration, formatDate, kinds, label, tally } from './data'
 import { download } from './report'
+import { coverage } from './coverage'
 import { Alert, Title, Status, Empty } from './ui'
 import HistoryComparison from './history.jsx'
 import { Explorer, Performance } from './evidence'
@@ -16,13 +17,20 @@ function Score({run}) {
     <div className="row"><CircleCheck/>{stages.filter(s=>s.status!=='RUNNING').length} stages finished</div>
     <p>Release readiness will be evaluated once the required checks finish.</p>
   </div>
+  const {explanation,missing,skipped}=coverage(run)
   return <div className="panel score">
     <h2>Release readiness <Status status={run.status}/></h2>
     <p>{kinds[run.scenario]} · {label(run.kind)} · {duration(run.durationMs)}</p>
-    <div className="row"><CircleCheck/>{passed} of {total} checks passed</div>
+    <p>{explanation}</p>
+    <div className="row"><CircleCheck/>{passed} of {total} recorded checks passed</div>
     <div className="row"><CircleSlash/>{blockers.length} unresolved requirements</div>
     <div className="row"><Info/>{advisory.length} advisory findings</div>
     {!total && <p>No checks recorded. No release approval.</p>}
+    {missing===null && ['ERROR','CANCELLED'].includes(run.status) && <p>Plan coverage unavailable.</p>}
+    {[[missing,'Missing evidence'],[skipped,'Skipped checks']].map(([items,title])=>items?.length
+      ? <details className="coverage" key={title} open><summary>{title} · {items.length}</summary>
+        <ul>{items.map((name,i)=><li key={i}>{name}</li>)}</ul></details>
+      : null)}
     {[...blockers,...advisory].map((c,i)=><p key={i}><b>{c.name}</b> · {c.blocking?'Required':'Advisory'}<br/>{c.message}</p>)}
   </div>
 }
