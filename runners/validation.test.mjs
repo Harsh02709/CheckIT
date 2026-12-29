@@ -183,3 +183,23 @@ test('rejects lossy JSON IDs and numeric overflow in plans and API observations'
   plan.tests[0].fields.id = Number.MAX_SAFE_INTEGER + 1;
   assert.throws(() => validatePlan(plan, 'api'), /Unsafe JSON/);
 });
+
+test('array paths select actual JSON indices, never JavaScript properties', async t => {
+  const server = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ data: ['a', 'b'] }));
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const testCase = { name: 'Items', path: '/', status: 200, fields: { 'data.1': 'b' } };
+  const plan = { ...api, tests: [testCase] };
+  const checks = await functional(plan, [origin, origin]);
+  assert.equal(checks[0].status, 'PASS');
+  assert.equal(checks[0].baseline.jsonContentType, true);
+  testCase.fields = { 'data.length': 2 };
+  testCase.required = { 'data.length': 'integer' };
+  assert.equal((await functional(plan, [origin, origin]))[0].status, 'INCONCLUSIVE');
+  assert.equal(contracts(plan, checks)[0].status, 'INCONCLUSIVE');
+});

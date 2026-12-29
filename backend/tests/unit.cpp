@@ -52,6 +52,59 @@ void inputs() {
     rejects([&] { validate(req, true); });
   }
 }
+void apiAssertions(Json job) {
+  auto &plan = job.at("manifest");
+  auto &test = plan.at("tests")[0];
+  test = Json::parse(R"({
+    "path":"/orders","status":200,"fields":{"items.0.quantity":2},
+    "required":{"items.0.quantity":"number","note":"null"},
+    "optional":{"discount":"integer"}
+  })");
+  plan["openapi"]["paths"]["/orders"]["get"]["responses"]["200"]["content"]
+      ["application/json"]["schema"] = Json::parse(R"({
+    "type":"object","required":["items"],
+    "properties":{"items":{"type":"array","items":{
+      "type":"object","required":["sku"],"additionalProperties":false,
+      "properties":{"sku":{"type":"string"},"quantity":{"type":"integer"}}
+    }}}
+  })");
+  stage(job, {{"name", "Contract"}, {"status", "PASS"}, {"durationMs", 1}});
+  auto &checks = job.at("checks");
+  checks.push_back(Json::parse(R"({
+    "index":0,"name":"Order schema","category":"contract","status":"PASS",
+    "message":"ok","blocking":true
+  })"));
+  for (auto side : {"baseline", "candidate"}) {
+    checks[0][side]["body"] = Json::parse(
+        R"({"items":[{"sku":"X","quantity":2}],"note":null})");
+    checks[2][side] = Json::parse(R"({
+      "types":{"items.0.quantity":"integer","note":"null"},
+      "openapi":true,"errors":[]
+    })");
+  }
+  expect(decision(job) == "PASS", "Nested API assertions");
+  // Keep the worker's PASS and empty error arrays while changing the evidence.
+  auto mutate = [&](const char *path, Json value) {
+    auto changed = job;
+    changed[Json::json_pointer(path)] = std::move(value);
+    rejects([&] { decision(changed); });
+  };
+  mutate("/checks/0/baseline/jsonContentType", false);
+  mutate("/checks/0/candidate/body/items/0/quantity", 3);
+  mutate("/checks/0/candidate/body/items/0/sku", 42);
+  mutate("/checks/0/candidate/body/items/0/extra", true);
+  mutate("/checks/0/candidate/body/discount", "3");
+  mutate("/checks/0/baseline/body/note", false);
+  mutate("/checks/2/candidate/types", Json::object());
+  mutate("/checks/2/candidate/openapi", false);
+  mutate("/manifest/tests/0/body", Json::object());
+  mutate("/manifest/tests/0/fields/items.length", 1);
+  mutate("/manifest/tests/0/fields/items.00.quantity", 2);
+  mutate("/manifest/tests/0/fields/items.999999999999999999999", nullptr);
+  test["body"] = checks[0].at("candidate").at("body");
+  expect(decision(job) == "PASS", "Matching exact body and contract");
+}
+
 void scorecard() {
   Json job = Json::parse(R"({
     "kind":"api","manifest":{"tests":[{"status":200}],"performance":{"count":20,"maxP95IncreaseMs":80}},
@@ -69,11 +122,26 @@ void scorecard() {
                             {"p95", 1}};
   for (auto side : {"baseline", "candidate"}) {
     job["checks"][0][side] = {
-        {"status", 200}, {"body", Json::object()}, {"errors", Json::array()}};
+        {"status", 200}, {"body", Json::object()}, {"errors", Json::array()},
+        {"jsonContentType", true}};
     job["checks"][1][side] = {{"count", 20}, {"errors", 0}, {"p95", 1}};
   }
   expect(decision(job) == "PASS", "Complete evidence");
+  apiAssertions(job);
   auto broken = job;
+  broken["manifest"]["performance"]["maxP95IncreaseMs"] = 0.1;
+  for (auto side : {"baseline", "candidate"}) {
+    double ms = std::string(side) == "baseline" ? 20.0 : 20.1;
+    broken["metrics"][side]["samples"] = std::vector<double>(20, ms);
+    broken["metrics"][side]["p95"] = ms;
+    broken["checks"][1][side]["p95"] = ms;
+  }
+  expect(decision(broken) == "PASS", "Exact p95 budget tie");
+  broken["manifest"]["performance"]["maxP95IncreaseMs"] = 0.099;
+  rejects([&] { decision(broken); });
+  broken["checks"][1]["status"] = "FAIL";
+  expect(decision(broken) == "FAIL", "One microsecond over budget");
+  broken = job;
   broken["manifest"]["tests"].push_back(Json{{"status", 200}});
   broken["checks"].push_back(job.at("checks")[0]);
   rejects([&] { decision(broken); });

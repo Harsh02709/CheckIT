@@ -1,28 +1,36 @@
-# CheckIT v1 • Local protocol
+# CheckIT v1 local protocol
 
-One C++ controller owns a private SQLite store. Requests are same-origin on loopback.
-GET /api/health returns {"ok":true,"imports":false}. GET /api/runs returns a JSON array of runs (latest first). GET /api/runs/:id returns one. POST /api/runs/:id/cancel requests cancellation. All writes require X-CheckIT: 1. Errors return {"error":"message"}.
-POST /api/runs accepts JSON {"project":"Atlas","kind":"api","scenario":"regression"} or scenario "control" to compare baseline with itself. Kind is "api" or "web". Optional "manifest" replaces the default test plan. GET /api/manifests/api and /api/manifests/web return the defaults.
-The controller reports independent `imports` and `webImports` flags and diagnostic strings `importsReason` and `webImportsReason`. Private imports require the flag for the requested kind and an explicit manifest. Use JSON with `scenario` set to `github` and the repository fields in [imports](IMPORTS.md), or a multipart request with a JSON `request` field containing `scenario` set to `zip` and two file fields named `baseline` and `candidate`. No local paths or origins are accepted over HTTP.
+The controller listens on IPv4 loopback. Use the same origin and send `X-CheckIT: 1` on every write. The service does not accept caller-selected origins, host paths, shell commands or build instructions.
 
-Static builds read reports/runs.json with the same run array and all evidence inline.
+| Method and path | Response |
+| --- | --- |
+| `GET /api/health` | Worker availability, queue and retention limits, independent `imports` and `webImports` flags, `importsReason` and `webImportsReason` |
+| `GET /api/manifests/api` or `GET /api/manifests/web` | A version 1 plan for the selected example |
+| `POST /api/runs` | HTTP 202 and a queued run, including its numeric ID |
+| `GET /api/runs` | Summaries in newest-first order. Each check omits the paired bodies and trace data |
+| `GET /api/runs/:id` | Current full report with all evidence persisted so far |
+| `POST /api/runs/:id/cancel` | Cancellation request or the existing terminal run |
 
-Run format (illustrative shape, durations in milliseconds):
+For a bundled example, submit JSON with `project`, `kind` (`api` or `web`) and `scenario` (`control` or `regression`). An optional `manifest` replaces the default plan.
 
-```json
-{
- "id":1,"project":"Atlas","kind":"api","scenario":"regression","createdAt":"2026-01-01T12:00:00Z",
- "status":"FAIL","durationMs":200,"error":"",
- "stages":[{"name":"Functional","status":"PASS","durationMs":10,"message":"2 requests"}],
- "checks":[{"name":"List","category":"api","status":"FAIL","blocking":true,"message":"Expected id","baseline":{"id":1},"candidate":{}}],
- "metrics":{"baseline":{"count":50,"errors":0,"p50":1,"p95":2,"p99":null,"samples":[1,2]},"candidate":{}}
-}
+```sh
+curl -fsS -H 'X-CheckIT: 1' -H 'Content-Type: application/json' \
+  --data '{"project":"Atlas","kind":"api","scenario":"regression"}' \
+  http://127.0.0.1:3000/api/runs
 ```
 
-Run statuses QUEUED, RUNNING, PASS, FAIL, ERROR, INCONCLUSIVE, CANCELLED. Stages can also be SKIPPED. Check categories api, contract, performance, browser, accessibility, visual. Visual baseline and candidate are PNG data URLs. Metrics optional. Status reflects observed checks, with required missing evidence preventing PASS.
+[Trusted imports](IMPORTS.md) require authorization for the requested profile and an explicit manifest. Submit a JSON request with `scenario` set to `github` and the repository fields, or a multipart request with a JSON `request` field containing `scenario` set to `zip` and two file fields named `baseline` and `candidate`.
 
-The controller runs `node runners/run.mjs <request-file>` at the project root. Stdout is NDJSON. Emit {"stage":{...}} on each stage start and completion (same name), then {"result":{"checkCount":N}} once. A nonzero exit or incomplete protocol is an execution error. Built-in manifests live in examples/api-baseline/checkit.json and examples/web-baseline/checkit.json.
+Controller errors include an `error` message. A full queue returns 429. Insufficient disk at admission returns 507. If the worker stops after a storage or cleanup failure, health and new submissions return 503. Existing reports remain readable while the database is available. Resolve the underlying error before restarting. A request accepted into the queue can still fail during configuration or execution.
 
-Each completed test stage carries its own evidence. For example, a Functional stage has an `evidence.checks` array of paired observations. Performance also includes `evidence.metrics`. The controller appends observations to the run, stores zero-based `checkRefs` on the stage and removes the inline evidence from diagnostic events. The full report and its summary are updated in a single SQLite statement. Older reports can omit stage references.
+## Reports and decisions
 
-The final `result.checkCount` must match the number of recorded checks. A normal exit, all required stages, the complete set of planned observations and consistent evidence are required before a release decision. On interruption, already completed observations stay available for diagnosis. A partial report cannot authorize a release.
+A run moves from QUEUED to RUNNING and then PASS, FAIL, INCONCLUSIVE, ERROR or CANCELLED. An interrupted job becomes ERROR on restart. Each stage has a name, status, diagnostic message and duration in milliseconds. SKIPPED records an inapplicable stage. A check includes its category, blocking policy, outcome, message and paired observations. Its zero-based index identifies the planned API test or viewport, independent of the display name. Performance uses index zero.
+
+API checks record HTTP status, parsed body when available and errors. New observations with a parsed body include `jsonContentType`, a boolean derived from the response media type. Contract observations carry detected field types and whether an inline OpenAPI response was evaluated. Browser checks include trace ZIPs. Visual checks contain PNG data URLs and measured pixel differences. See [recorded runs](../reports/runs.json) for full exported examples. Older recordings can omit indices, media type flags and stage references.
+
+## Worker events
+
+From the project root the controller starts `node runners/run.mjs <request-file>` for built-in profiles or the [source adapter](IMPORTS.md) for imports. Standard output is newline-delimited JSON. The worker sends a `stage` object on each start and completion with the same name. Each completed test stage carries an `evidence.checks` array. Performance also includes `evidence.metrics`. The controller appends observations to the run, stores zero-based `checkRefs` on the stage and removes the inline evidence from diagnostic events. The full report and summary are updated in a single SQLite statement.
+
+Exactly one final `result` object must contain a `checkCount` matching the number of recorded checks. The controller requires normal process exit, all applicable stages, full planned coverage and consistent evidence. It cross-checks successful API assertions against the paired responses, validates browser artifacts and recomputes the p95 budget from the samples. A protocol error blocks approval. Completed observations remain available after interruption.

@@ -12,7 +12,7 @@ export function comparison(category, name, [baseline, candidate]) {
 
 function read(body, field) {
   return field.split('.').reduce((obj, key) => {
-    if (obj && typeof obj === 'object' && Object.hasOwn(obj, key)) return obj[key];
+    if (obj && typeof obj === 'object' && Object.prototype.propertyIsEnumerable.call(obj, key)) return obj[key];
   }, body);
 }
 
@@ -47,12 +47,13 @@ async function inspect(origin, test, timeout, bearer) {
   if (bearer && JSON.stringify(body).includes(bearer)) {
     throw new Error('JSON contains a disposable credential. Evidence discarded.');
   }
-  if (!/^application\/json(?:;|$)/i.test(contentType)) errors.push('Expected application/json');
+  const jsonContentType = /^application\/json(?:;|$)/i.test(contentType);
+  if (!jsonContentType) errors.push('Expected application/json');
   if ('body' in test && !isDeepStrictEqual(test.body, body)) errors.push('Unexpected JSON body');
   for (const [field, expected] of Object.entries(test.fields ?? {})) {
     if (!isDeepStrictEqual(read(body, field), expected)) errors.push(`Unexpected ${field}`);
   }
-  return { status, body, errors };
+  return { status, body, jsonContentType, errors };
 }
 
 export async function functional(plan, origins, bearer) {

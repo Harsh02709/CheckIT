@@ -1,6 +1,8 @@
+#include "api_evidence.hpp"
 #include "artifact.hpp"
 #include "checkit.hpp"
 #include <algorithm>
+#include <cmath>
 #include <set>
 
 namespace checkit {
@@ -32,16 +34,7 @@ Coverage expected(const Json &run, std::set<std::string> &required) {
       keys.emplace("api", i);
       auto &test = tests.at(i);
       bool typed = test.contains("optional") || test.contains("required");
-      if (plan.contains("openapi")) {
-        auto &paths = plan.at("openapi").at("paths");
-        auto path = test.at("path").get<std::string>();
-        typed |=
-            paths.contains(path) && paths.at(path)
-                                        .at("get")
-                                        .at("responses")
-                                        .contains(test.at("status").dump());
-      }
-      if (typed) {
+      if (typed || api_evidence::schemaFor(plan, test)) {
         required.insert("Contract");
         keys.emplace("contract", i);
       }
@@ -69,7 +62,8 @@ void verifyJourney(const Json &obs, const Json &actions) {
       auto &expected = action.at("text").get_ref<const std::string &>();
       auto &actual = step.at("actual").get_ref<const std::string &>();
       // The runner records normalized visible text for successful assertions.
-      require(step.at("expected") == expected && (!passed || actual == expected),
+      require(step.at("expected") == expected &&
+                  (!passed || actual == expected),
               "journey text assertion");
     }
   }
@@ -88,11 +82,12 @@ void verifyAccessibility(const Json &obs) {
   for (size_t i = 0; i < issues.size(); ++i) {
     auto &issue = issues[i];
     auto &impact = issue.at("impact");
-    require(issue.at("id") == errors[i] &&
-                issue.at("count").is_number_integer() && issue.at("count") > 0 &&
-                (impact.is_null() || impact == "minor" || impact == "moderate" ||
-                 impact == "serious" || impact == "critical"),
-            "accessibility violation");
+    require(
+        issue.at("id") == errors[i] && issue.at("count").is_number_integer() &&
+            issue.at("count") > 0 &&
+            (impact.is_null() || impact == "minor" || impact == "moderate" ||
+             impact == "serious" || impact == "critical"),
+        "accessibility violation");
   }
 }
 
@@ -120,7 +115,8 @@ void verifyVisual(const Json &item, const Json &plan, size_t index) {
           "visual finding");
 }
 
-void verifyObservation(const Json &item, const Json &plan, size_t index) {
+void verifyObservation(const Json &item, const Json &run, size_t index) {
+  const auto &plan = run.at("manifest");
   auto category = item.at("category");
   if (category == "visual")
     return verifyVisual(item, plan, index);
@@ -132,7 +128,8 @@ void verifyObservation(const Json &item, const Json &plan, size_t index) {
       continue;
     require(obs.at("errors").is_array(), "assertion outcome");
     for (auto &error : obs.at("errors"))
-      require(error.is_string() && !error.get_ref<const std::string &>().empty(),
+      require(error.is_string() &&
+                  !error.get_ref<const std::string &>().empty(),
               "assertion diagnostic");
     if (category == "browser") {
       auto &trace = item.at("traces").at(side).get_ref<const std::string &>();
@@ -143,12 +140,18 @@ void verifyObservation(const Json &item, const Json &plan, size_t index) {
     if (!obs.at("errors").empty())
       continue;
     if (category == "api")
-      require(obs.at("status") == plan.at("tests").at(index).at("status") &&
-                  obs.contains("body"),
-              "API response");
-    else if (category == "contract")
-      require(obs.at("types").is_object() && obs.at("openapi").is_boolean(),
-              "contract observation");
+      require(api_evidence::functional(obs, plan.at("tests").at(index)),
+              "API response or JSON assertions");
+    else if (category == "contract") {
+      const auto &checks = run.at("checks");
+      auto api =
+          std::find_if(checks.begin(), checks.end(), [&](const Json &other) {
+            return other.at("category") == "api" && other.at("index") == index;
+          });
+      require(api != checks.end() &&
+                  api_evidence::contract(obs, api->at(side), plan, index),
+              "contract does not match API response");
+    }
   }
   if (category != "performance") {
     auto outcome = !item.at("baseline").at("errors").empty()    ? "INCONCLUSIVE"
@@ -194,7 +197,12 @@ bool verifyMetrics(const Json &metrics, const Json &plan, const Json &check) {
     return 100.0 * m.at("errors").get<int>() / m.at("count").get<int>() >
            plan.value("maxErrorPercent", 0.0);
   };
-  double delta = b.at("p95").get<double>() - a.at("p95").get<double>();
+  // The runner records milliseconds to three decimal places. Compare the
+  // change in whole microseconds so a tie at the budget is reproducible.
+  auto micros = [](const Json &m) {
+    return std::round(m.at("p95").get<double>() * 1000);
+  };
+  double delta = (micros(b) - micros(a)) / 1000;
   bool regression =
       unreliable(b) || delta > plan.at("maxP95IncreaseMs").get<double>();
   auto outcome = unreliable(a) ? "INCONCLUSIVE" : regression ? "FAIL" : "PASS";
@@ -244,7 +252,7 @@ std::string decision(const Json &run) {
     }
     require(status == "PASS" || status == "FAIL" || status == "INCONCLUSIVE",
             "check status");
-    verifyObservation(item, plan, index);
+    verifyObservation(item, run, index);
     if (category == "performance" &&
         !verifyMetrics(run.at("metrics"), plan.at("performance"), item))
       incomplete = true;
