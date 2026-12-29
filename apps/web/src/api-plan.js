@@ -1,3 +1,4 @@
+import { strictJson, JsonIssue } from '../../../runners/strict-json.mjs'
 import schema from '../../../schemas/checkit.schema.json' with { type: 'json' }
 
 const {tests,performance,timeoutMs,openapi}=schema.properties
@@ -46,8 +47,8 @@ function assertionError(key,value) {
 export function parseAssertion(key,text) {
   let value
   if (!text.trim()) return {error:'Enter JSON or turn off this assertion.'}
-  try { value=JSON.parse(text) }
-  catch { return {error:'Enter valid JSON. Use double quotes for keys and strings.'} }
+  try { value=strictJson(text) }
+  catch (e) { return {error:e instanceof JsonIssue ? e.message : 'Enter valid JSON. Use double quotes for keys and strings.'} }
   return {value,error:bounds(value,3)||assertionError(key,value)}
 }
 

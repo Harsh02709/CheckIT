@@ -51,7 +51,14 @@ add_library(sqlite STATIC "${sql}/sqlite3.c")
 target_compile_definitions(sqlite PRIVATE SQLITE_OMIT_LOAD_EXTENSION SQLITE_DQS=0)
 target_include_directories(sqlite PUBLIC "${sql}")
 find_package(Threads REQUIRED)
-add_library(core backend/src/store.cpp backend/src/controller.cpp backend/src/process.cpp backend/src/report.cpp backend/src/evidence.cpp)
+add_library(core
+  backend/src/controller.cpp
+  backend/src/evidence.cpp
+  backend/src/json_input.cpp
+  backend/src/process.cpp
+  backend/src/report.cpp
+  backend/src/store.cpp
+)
 target_include_directories(core PUBLIC backend/include)
 target_include_directories(core SYSTEM PUBLIC "${deps}")
 target_compile_options(core PRIVATE -Wall -Wextra -Wpedantic)

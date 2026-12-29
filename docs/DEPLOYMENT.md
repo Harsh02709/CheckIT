@@ -23,6 +23,7 @@ For prebuilt binaries see [Linux package](DOWNLOAD.md).
 [The GitHub Pages demo](https://harsh02709.github.io/CheckIT/) opens a landing page with a real workspace screenshot. Choose **View live demo** to explore saved reports. Static builds load relative assets and hash routes under `/CheckIT/`. The trusted main workflow adds a verified Linux archive and checksum under `downloads/` after the smoke tests. The site serves the archive only as a file. No backend runs on Pages. Uploaded projects and local databases are never published.
 
 ```sh
+npm ci --prefix runners
 npm ci --prefix apps/web
 npm --prefix apps/web run pages
 python3 -m http.server 3012 --bind 127.0.0.1 --directory build/pages

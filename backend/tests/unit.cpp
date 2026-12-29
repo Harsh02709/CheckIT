@@ -26,7 +26,17 @@ void inputs() {
   }
   rejects([] { parse(std::string(100, '[') + std::string(100, ']')); });
   rejects([] { parse("{"); });
+  rejects([] { parse(std::string("{}\0[]", 5)); });
   rejects([] { parse(std::string(max_manifest + 1, ' ')); });
+  rejects([] { parse(R"({"tests":[],"te\u0073ts":[{}]})"); });
+  rejects([] { parse(R"({"fields":{"id":4,"id":4}})"); });
+  for (auto token : {"9007199254740992", "-9007199254740992", "1e-999",
+                     "1.00000000000000001", "41.999999999999999999",
+                     "-42.0000000000000001", "1e400", "1.23e+25"})
+    rejects([&] { parse(token); });
+  auto accepted = parse(R"([{"id":4.20e1},{"id":-42.0},0.1000,1e-7,5e-324])");
+  expect(accepted == Json::parse(R"([{"id":42},{"id":-42},0.1,0.0000001,5e-324])"),
+         "JSON number notation or scoped keys");
   req["scenario"] = "github";
   rejects([&] { validate(req, false); });
   rejects([&] { validate(req, true); });

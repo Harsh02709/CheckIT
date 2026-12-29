@@ -4,19 +4,6 @@
 #include <set>
 
 namespace checkit {
-Json parse(const std::string &input, size_t limit) {
-  if (input.size() > limit)
-    throw Problem(413, "Input exceeds size limit");
-  try {
-    return Json::parse(input, [](int depth, auto, Json &) {
-      if (depth > 48)
-        throw Problem(400, "JSON nesting exceeds limit");
-      return true;
-    });
-  } catch (const Json::exception &) {
-    throw Problem(400, "Invalid JSON");
-  }
-}
 std::string read(const fs::path &path, size_t limit) {
   std::ifstream file(path, std::ios::binary);
   if (!file)

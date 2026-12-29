@@ -29,6 +29,8 @@ Use **Add check** and **Edit assertions** in the dashboard or provide one to ten
 | `optional` | Type assertions applied only if the field exists |
 | `openapi` | Top-level inline OpenAPI 3.1 response contract |
 
+Use UTF-8 JSON with unique keys in every object. CheckIT rejects duplicate keys, including equivalent escaped spellings, and numbers that would change value when serialized as JavaScript numbers. For example, `4.20e1` is a valid representation of `42`. A response containing `41.999999999999999999` cannot satisfy the same assertion by rounding. Use strings for high-precision decimals. The controller rejects ambiguous requests before scheduling a comparison. An ambiguous response fails its assertion on the affected side.
+
 Dotted paths select JSON object members and zero-based decimal array indices such as `items.0.id`. Array metadata such as `length` is unavailable. Encode integers outside the JavaScript safe range (±9,007,199,254,740,991) as strings. Type names are object, array, integer, number, string, boolean and null. The supported OpenAPI subset is exact GET paths, explicit response codes and application/json schemas containing type, properties, required, items and boolean additionalProperties. Every declared response must correspond to a test. No external references, parameter resolution or arbitrary schema expressions are evaluated. See the example for nesting. Use non-sensitive fixtures since response bodies are included verbatim in reports.
 
 ### Authentication

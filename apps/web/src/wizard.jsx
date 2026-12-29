@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Play, Globe2, Braces, Package, GitBranch, FileArchive } from 'lucide-react'
+import { strictJson } from '../../../runners/strict-json.mjs'
 import Plan from './plan'
 import { loadProjects, saveProject, removeProject } from './profiles'
 import { post, read, repo } from './data'
@@ -58,7 +59,7 @@ export default function Wizard({ health, refresh }) {
   function save(event) {
     if (!event.currentTarget.form.reportValidity()) return
     try {
-      const values={project:projectName,kind,scenario,manifest:JSON.parse(manifest)}
+      const values={project:projectName,kind,scenario,manifest:strictJson(manifest)}
       list(saveProject(values))
       apply(values)
       savedAs(manifest)
@@ -83,7 +84,7 @@ export default function Wizard({ health, refresh }) {
       return
     }
     try {
-      const values = { project:projectName,kind,scenario,manifest:JSON.parse(manifest) }
+      const values = { project:projectName,kind,scenario,manifest:strictJson(manifest) }
       if (values.manifest?.kind!==kind || values.manifest.version!==1) throw Error('Expected a version 1 manifest for this project type.')
       const perf=values.manifest.performance
       if (perf && perf.count>perf.rps*6) throw Error('Performance workload exceeds six seconds per version.')

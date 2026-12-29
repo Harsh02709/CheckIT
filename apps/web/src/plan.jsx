@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { strictJson, JsonIssue } from '../../../runners/strict-json.mjs'
 import { FileUp } from 'lucide-react'
 import { Alert } from './ui'
 import ApiFields from './api-fields'
@@ -60,11 +61,12 @@ export default function Plan({manifest,setManifest,imported}) {
   const [json,edit]=useState(false)
   const [error,warn]=useState('')
   const update=data=>setManifest(JSON.stringify(data,null,2))
-  let plan
-  try { plan=JSON.parse(manifest) } catch { /* Keep the raw editor usable for incomplete JSON. */ }
+  let plan,problem
+  try { plan=strictJson(manifest) }
+  catch (e) { if(e instanceof JsonIssue) problem=e.message }
   const issue=plan?.kind==='web' ? inspectWebsite(plan,imported)
     : plan?.kind==='api' ? inspectApi(plan)
-    : {raw:true,message:'Enter a valid JSON plan for an API or website.'}
+    : {raw:true,message:problem||'Enter a valid JSON plan for an API or website.'}
   const canEdit=!!plan?.performance && !issue?.raw
   const raw=json||!canEdit
   async function load(e) {
@@ -73,8 +75,8 @@ export default function Plan({manifest,setManifest,imported}) {
     e.target.value=''
     try {
       if (file.size>32768) throw Error('File exceeds 32 KiB.')
-      const text=await file.text()
-      const data=JSON.parse(text)
+      const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+      const data=strictJson(text)
       if(data?.kind!==plan?.kind && plan?.kind) throw Error('Manifest type does not match the application.')
       setManifest(text)
       warn('')

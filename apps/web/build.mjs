@@ -22,6 +22,7 @@ await build({
 for (const file of ['index.html', 'mark.svg']) await copyFile(file, outdir + '/' + file)
 
 await copyFile('node_modules/pixelmatch/LICENSE', outdir + '/pixelmatch.LICENSE.txt')
+await copyFile('../../runners/node_modules/jsonc-parser/LICENSE.md', outdir + '/jsonc-parser.LICENSE.txt')
 
 if (pages) {
   await mkdir(outdir + '/reports')

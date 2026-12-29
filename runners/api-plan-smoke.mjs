@@ -53,6 +53,12 @@ export async function checkApiPlan(page, url) {
   assert.equal(plan.tests[0].optional, undefined);
   assert.equal(plan.tests[1].body, false);
   assert.equal(plan.openapi, undefined);
+  for (const [prefix, issue] of [['"tests":[],', /Duplicate key/], ['"extra":1e-999,', /Unsafe JSON number/]]) {
+    await editor.fill('{' + prefix + JSON.stringify(plan).slice(1));
+    assert(await button('Form').isDisabled());
+    assert.equal(await valid(), false);
+    await page.getByRole('alert').filter({hasText:issue}).waitFor();
+  }
   await editor.fill(JSON.stringify({...plan, tests: [null]}));
   assert(await button('Form').isDisabled());
   await editor.fill(JSON.stringify(plan));
