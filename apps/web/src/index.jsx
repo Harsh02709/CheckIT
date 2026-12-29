@@ -13,9 +13,19 @@ function current() {
   return location.hash.slice(2) || (__STATIC__ ? 'home' : 'overview')
 }
 
+function initialTheme() {
+  try {
+    return localStorage.getItem('theme') === 'light' ? 'light' : 'dark'
+  } catch {
+    // Reading browser storage can be disabled even on the public site.
+    return 'dark'
+  }
+}
+
 function App() {
   const [route, navigate] = useState(current)
-  const [theme, choose] = useState(localStorage.theme === 'light' ? 'light' : 'dark')
+  const [theme, choose] = useState(initialTheme)
+  const [temporaryTheme, setTemporaryTheme] = useState(false)
   const [open, toggle] = useState(false)
   const [runs, update] = useState(null)
   const [health, setHealth] = useState(null)
@@ -70,15 +80,26 @@ function App() {
   const loaded = __STATIC__ && !!runs
   useEffect(() => {
     if (loaded || (__STATIC__ && route === 'home')) return
-    refresh()
-    if (!__STATIC__) {
-      const timer = setInterval(refresh, waiting ? 1200 : 8000)
-      return () => clearInterval(timer)
+    let stopped = false, timer
+    // A slow response must finish before another poll supersedes it.
+    async function poll() {
+      await refresh()
+      if (!stopped && !__STATIC__) timer = setTimeout(poll, waiting ? 1200 : 8000)
+    }
+    poll()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
     }
   }, [refresh, route, waiting, loaded])
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    localStorage.theme = theme
+    try {
+      localStorage.setItem('theme', theme)
+      setTemporaryTheme(false)
+    } catch {
+      setTemporaryTheme(true)
+    }
   }, [theme])
   if (__STATIC__ && route === 'home') return <Landing/>
   const [page,id,tab,target] = route.split('/')
@@ -123,6 +144,7 @@ function App() {
             <Title title="Settings" subtitle="Workspace and display preferences"/>
             <section className="panel settings">
               <div><b>Appearance</b><button className="btn" onClick={switchTheme}>{palette}Use {theme === 'dark'?'light':'dark'} theme</button></div>
+              {temporaryTheme && <p>Browser storage is unavailable. Theme changes last until reload.</p>}
               <div><b>Data source</b><span>{__STATIC__ ? 'Bundled reports' : location.origin}</span></div>
               {!__STATIC__ && !health?.ok && <p>Execution is unavailable. Saved reports remain accessible.</p>}
               {health?.ok && <div><b>Trusted API imports</b><p>{health?.imports ? 'Enabled' : health?.importsReason || 'Disabled — start with --trusted-imports'}</p></div>}

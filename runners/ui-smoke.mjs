@@ -11,6 +11,32 @@ import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
+async function checkStorageFallback(browser, url) {
+  for (const mode of ['blocked', 'full']) {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(mode => {
+      if (mode === 'blocked') {
+        Object.defineProperty(window, 'localStorage', {
+          get() { throw new DOMException('Storage disabled', 'SecurityError'); }
+        });
+      } else {
+        Storage.prototype.setItem = () => { throw new DOMException('Storage full', 'QuotaExceededError'); };
+      }
+    }, mode);
+    await page.goto(url);
+    await page.getByRole('link', {name: 'View live demo'}).click({timeout: 5000});
+    await page.locator('.runs tbody tr').nth(3).waitFor();
+    await page.getByRole('button', {name: 'Change theme'}).click();
+    await page.locator('html[data-theme="light"]').waitFor();
+    await page.getByRole('link', {name: 'Settings'}).click();
+    await page.getByText(/theme changes last until reload/i).waitFor();
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+}
+
 const capture = process.argv.includes('--capture');
 const live = process.argv.includes('--live');
 const port = live ? 3011 : 3012;
@@ -45,8 +71,16 @@ try {
     await button('Configure tests').click();
     await button('Save project').click();
     await page.getByText('Saved locally').waitFor();
+    // Keep the real controller responses, but make health slower than the
+    // active polling interval. Repeated polls must not mask completion.
+    await page.route('**/api/health', async route => {
+      await wait(1600);
+      await route.continue();
+    });
     await button('Launch validation').click();
-    await page.locator('.page-title .FAIL').waitFor();
+    await page.locator('.page-title .RUNNING, .page-title .QUEUED').waitFor({timeout: 10000});
+    await page.locator('.page-title .FAIL').waitFor({timeout: 15000});
+    await page.unrouteAll({behavior:'wait'});
     await page.locator('.score a').filter({hasText:/^Read inventory$/}).click();
     const targeted = page.locator('.evidence.targeted[open]');
     await targeted.waitFor();
@@ -122,6 +156,7 @@ try {
     assert.equal(await page.locator('input[type=file],form').count(),0);
     await checkHistory(page, url);
     await checkVisual(page, url);
+    if (!capture) await checkStorageFallback(browser, url);
   }
   assert.deepEqual(errors,[]);
   console.log(live?'Local wizard, comparison and exports passed.':'Read-only Pages, responsive layout and PNG evidence passed.');
