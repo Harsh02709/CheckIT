@@ -14,7 +14,8 @@ export function summarize(samples, errors) {
 }
 
 async function sample(origin, config, timeout, bearer) {
-  const deadline = performance.now() + 8500;
+  // Allow six seconds of pacing, a final three-second request and 500 ms of scheduling slack.
+  const deadline = performance.now() + 9500;
   const samples = [];
   let errors = 0;
   while (samples.length < config.count) {
@@ -37,7 +38,6 @@ async function sample(origin, config, timeout, bearer) {
 
 export function budget({ baseline, candidate }, config) {
   const maxErrors = config.maxErrorPercent ?? 0;
-  const delta = candidate.p95 - baseline.p95;
   let status, message;
   if ([baseline, candidate].some(m => m.p95 === null || m.count !== config.count)) {
     status = 'INCONCLUSIVE';
@@ -49,8 +49,10 @@ export function budget({ baseline, candidate }, config) {
     status = 'FAIL';
     message = `Candidate exceeded ${maxErrors}% error budget`;
   } else {
+    // Samples have microsecond precision. Subtract integer units to keep exact budget ties.
+    const delta = (Math.round(candidate.p95 * 1000) - Math.round(baseline.p95 * 1000)) / 1000;
     status = delta > config.maxP95IncreaseMs ? 'FAIL' : 'PASS';
-    message = `p95 change ${delta.toFixed(2)} ms · budget +${config.maxP95IncreaseMs} ms`;
+    message = `p95 change ${delta.toFixed(3)} ms · budget +${config.maxP95IncreaseMs} ms`;
   }
   const summary = ({ count, errors, p95 }) => ({ count, errors, p95 });
   return {
