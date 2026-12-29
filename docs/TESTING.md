@@ -7,7 +7,7 @@ bash scripts/build.sh
 bash scripts/test.sh
 ```
 
-The scripts use separate build trees for the live application and static site. The browser smoke tests open temporary loopback servers on ports 3011 and 3012. Close any other services on those ports first. Tests use temporary metadata directories, never the default local history.
+The scripts use separate build trees for the live application and static site. The browser smoke tests open temporary loopback servers on ports 3011, 3012 and 3013. Close any other services on those ports first. Tests use temporary metadata directories, never the default local history.
 
 | Suite | Behavior checked |
 | --- | --- |
@@ -17,6 +17,8 @@ The scripts use separate build trees for the live application and static site. T
 | Python adapter | Corrupt and oversized input, unsafe archive entries, invalid or unavailable GitHub sources, preflight failure, resource controls, labelled cleanup and invalid plans |
 | React | Lint, report escaping, filters, project profiles, changes in nested fields |
 | Browser smoke | Local project save and launch, responsive static evidence, field diffs, metrics, historical comparisons, HTML and JSON downloads, absence of API traffic and upload forms in the public viewer |
+
+The ordinary suite checks that uploads are disabled by default. On trusted main builds the workflow also runs `node runners/import-smoke.mjs api` and `node runners/import-smoke.mjs web` after the corresponding isolated CLI checks. These tests upload paired ZIPs from Chromium, check authorization, verify both archive digests in the downloaded report and require the expected regression.
 
 Run `python3 adapters/tests/docker_smoke.py` on a compatible Docker host with the pinned runtime image. For static sites, pull the pinned browser image and run `python3 adapters/tests/website_smoke.py`. These checks exercise real extraction, application startup and comparison. Execution fails closed when resource controls are unavailable. See [imports](IMPORTS.md).
 

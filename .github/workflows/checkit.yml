@@ -35,11 +35,13 @@ jobs:
           python3 adapters/tests/docker_smoke.py
           python3 adapters/tests/docker_smoke.py --github
           python3 adapters/tests/docker_smoke.py --auth
+          node runners/import-smoke.mjs api
       - name: Check isolated website controls and regressions
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           docker pull mcr.microsoft.com/playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
           python3 adapters/tests/website_smoke.py
+          node runners/import-smoke.mjs web
       - name: Verify the Linux download and stage it for Pages
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |

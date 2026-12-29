@@ -8,5 +8,6 @@ npm --prefix apps/web run lint
 npm --prefix apps/web test
 ctest --test-dir build --output-on-failure --no-tests=error
 node runners/ui-smoke.mjs --live
+node runners/import-smoke.mjs disabled
 npm --prefix apps/web run pages
 node runners/ui-smoke.mjs
