@@ -11,12 +11,14 @@ The scripts use separate build trees for the live application and static site. T
 
 | Suite | Behavior checked |
 | --- | --- |
-| CTest core | Invalid requests and JSON, missing evidence, required stages, insufficient metrics, worker death, deadline and cancellation, process environment, persistence, locking and retention |
-| CTest integration | Actual HTTP requests, invalid manifests, API and browser controls and regressions, incomplete sample count, origin policy, queue overflow, cancellation, forced shutdown and recovery |
-| Node runner | Manifest constraints, GET timeout and response size, no redirects, typed contracts, OpenAPI subset, sample distributions, pixel changes, missing PNG and unavailable Chromium |
+| CTest core | Invalid requests, ambiguous JSON, interrupted Build records, missing evidence, required stages, insufficient metrics, worker death, deadline and cancellation, process environment, persistence, locking and retention |
+| CTest integration | Actual HTTP requests, invalid manifests, API and browser controls and regressions, incomplete sample count, origin policy, exclusive port binding, queue overflow, cancellation, failed SQLite writes, failed cleanup, forced shutdown and recovery |
+| Node runner | Manifest constraints, GET timeout and response size, no redirects, duplicate fields and lossy numbers in raw responses, typed contracts, OpenAPI subset, delayed text updates, sample distributions, pixel changes, missing PNG and unavailable Chromium |
 | Python adapter | Corrupt and oversized input, unsafe archive entries, invalid or unavailable GitHub sources, preflight failure, resource controls, labelled cleanup and invalid plans |
 | React | Lint, report escaping, filters, project profiles, changes in nested fields |
-| Browser smoke | Local project save and launch, responsive static evidence, field values and types, assertion links, keyboard latency inspection, historical comparisons, HTML and JSON downloads, downloaded difference PNGs for both control and regression viewports, absence of API traffic and upload forms in the public viewer |
+| Browser smoke | Local project save and launch, delayed health responses, disabled browser storage, responsive static evidence, field values and types, assertion links, keyboard latency inspection, historical comparisons, HTML and JSON downloads, downloaded difference PNGs for both control and regression viewports, absence of API traffic and upload forms in the public viewer |
+
+The recovery tests reopen a database containing an unfinished Build stage and separately kill a controller during Performance. They verify that partial evidence survives without authorizing release. The tests for unwritable directories require an unprivileged account. The Docker website test exercises successful and malformed TypeScript builds. A hard interruption during a live container build and recovery of its Docker resources still need verification on a compatible host.
 
 The ordinary suite checks that uploads are disabled by default. On trusted main builds the workflow also runs `node runners/import-smoke.mjs api` and `node runners/import-smoke.mjs web` after the corresponding isolated CLI checks. These tests select paired ZIPs in Chromium, revisit the source step, verify that consent resets, upload the original files and check the expected regression. They compare both archive digests against the displayed values and the downloaded report.
 

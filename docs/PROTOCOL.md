@@ -1,6 +1,6 @@
 # CheckIT v1 local protocol
 
-The controller listens on IPv4 loopback. Use the same origin and send `X-CheckIT: 1` on every write. The service does not accept caller-selected origins, host paths, shell commands or build instructions.
+The controller reserves one IPv4 loopback port. A second instance requires a different port and state directory. Use the same origin and send `X-CheckIT: 1` on every write. The service does not accept caller-selected origins, host paths, shell commands or build instructions.
 
 | Method and path | Response |
 | --- | --- |
@@ -21,7 +21,7 @@ curl -fsS -H 'X-CheckIT: 1' -H 'Content-Type: application/json' \
 
 [Trusted imports](IMPORTS.md) require authorization for the requested profile and an explicit manifest. Submit a JSON request with `scenario` set to `github` and the repository fields, or a multipart request with a JSON `request` field containing `scenario` set to `zip` and two file fields named `baseline` and `candidate`.
 
-Controller errors include an `error` message. A full queue returns 429. Insufficient disk at admission returns 507. If the worker stops after a storage or cleanup failure, health and new submissions return 503. Existing reports remain readable while the database is available. Resolve the underlying error before restarting. A request accepted into the queue can still fail during configuration or execution.
+Controller errors include an `error` message. A full queue returns 429. Insufficient disk at admission returns 507. If the worker stops after a storage or cleanup failure, health and new submissions return 503. Existing reports remain readable while the database is available. If a queued cancellation cannot be saved, the worker stops taking new jobs, including the cancelled input. If only cleanup fails, the saved cancellation remains terminal. Resolve the underlying error before restarting. A request accepted into the queue can still fail during configuration or execution.
 
 ## Reports and decisions
 

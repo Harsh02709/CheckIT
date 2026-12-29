@@ -7,7 +7,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-concurrency=1",
     "check": "for f in *.mjs; do node --check \"$f\" || exit 1; done"
   },
   "dependencies": {

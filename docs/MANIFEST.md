@@ -41,7 +41,7 @@ No real service keys, passwords or personal tokens belong in a manifest. The run
 
 ## Website checks
 
-Specify a named `journey` with a path and one to eight steps. Each step uses a simple element, class or ID selector and exactly one action. Use `click: true` for a click, `fill` for text input and `text` for an exact assertion of trimmed visible text. At least one text assertion is mandatory. Actions execute in order. A missing selector stops the journey for that viewport. Console errors, page exceptions and network failures are collected.
+Specify a named `journey` with a path and one to eight steps. Each step uses a simple element, class or ID selector and exactly one action. Use `click: true` for a click, `fill` for text input and `text` for an exact assertion of trimmed visible text. At least one text assertion is mandatory. Actions execute in order. A text assertion waits up to `timeoutMs` for a visible match, including after a re-render. If the text stays wrong, the last visible value is evidence. A selector that never becomes visible stops the journey for that viewport. The runner collects console errors, page exceptions and network failures through the screenshot, trace and optional script coverage. The subsequent axe scan has its own results.
 
 The runner captures screenshots after the journey across one to three `viewports` and runs axe-core scans for WCAG 2.0 A/AA and 2.1 AA tags. Recorded manual-review items remain visible. Automated checks cannot establish complete accessibility compliance. Pixelmatch compares the two images at a per-pixel sensitivity of 0.1. A changed pixel percentage exceeding `maxChangedPercent` produces an advisory finding and never blocks release by itself.
 
