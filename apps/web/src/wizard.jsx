@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Play, Globe2, Braces, Package, GitBranch, FileArchive } from 'lucide-react'
-import { strictJson } from '../../../runners/strict-json.mjs'
-import Plan from './plan'
+import Plan, { reviewPlan } from './plan'
 import { loadProjects, saveProject, removeProject } from './profiles'
 import { post, read, repo } from './data'
 import { Alert, Title } from './ui'
+import './wizard.css'
 
 const sources = [
-  ['regression','Regression example','Compare a working baseline with a changed candidate.',Package],
-  ['control','Control example','Compare the baseline with itself.',Package],
-  ['zip','ZIP archives','Two reviewed archives, up to 5 MiB each.',FileArchive],
-  ['github','GitHub refs','Two branches, tags or commits from one repository.',GitBranch]
+  ['regression','Regression example','Try a version with a known issue',Package],
+  ['control','Control example','Compare the same version twice',Package],
+  ['zip','ZIP archives','Two files up to 5 MiB each',FileArchive],
+  ['github','GitHub refs','Two versions from one repository',GitBranch]
 ]
 export default function Wizard({ health, refresh }) {
   const files=useRef(null)
@@ -32,6 +32,7 @@ export default function Wizard({ health, refresh }) {
   const blocked = website ? health?.webImportsReason : health?.importsReason
   const set = (key,value)=>setSource({...source,[key]:value})
   const projectName=project.trim()||example
+  const review=step===2 ? reviewPlan(manifest,kind,custom) : null
   useEffect(()=>{
     try { list(loadProjects()) }
     catch(e) { warn(e.message) }
@@ -58,8 +59,9 @@ export default function Wizard({ health, refresh }) {
   }
   function save(event) {
     if (!event.currentTarget.form.reportValidity()) return
+    if (review.issue) return warn(review.issue.message)
     try {
-      const values={project:projectName,kind,scenario,manifest:strictJson(manifest)}
+      const values={project:projectName,kind,scenario,manifest:review.plan}
       list(saveProject(values))
       apply(values)
       savedAs(manifest)
@@ -81,13 +83,12 @@ export default function Wizard({ health, refresh }) {
       if (custom && !project.trim()) return warn('Name this validation project.')
       if (scenario==='zip' && [source.baseline, source.candidate].some(f=>!f?.size || f.size>5*1024*1024)) return warn('Select two ZIP files up to 5 MiB each.')
       next(2)
+      window.scrollTo(0,0)
       return
     }
+    if (review.issue) return warn(review.issue.message)
     try {
-      const values = { project:projectName,kind,scenario,manifest:strictJson(manifest) }
-      if (values.manifest?.kind!==kind || values.manifest.version!==1) throw Error('Expected a version 1 manifest for this project type.')
-      const perf=values.manifest.performance
-      if (perf && perf.count>perf.rps*6) throw Error('Performance workload exceeds six seconds per version.')
+      const values = { project:projectName,kind,scenario,manifest:review.plan }
       let payload=values
       if(scenario==='github') {
         for(const [key,value] of Object.entries(source)) if(value) values[key]=value
@@ -104,7 +105,7 @@ export default function Wizard({ health, refresh }) {
     } catch (err) { warn(err.message); submit(false) }
   }
   return <>
-    <Title title="New comparison" subtitle={step===1?'Step 1 of 2 · Choose a project and its sources.':'Step 2 of 2 · Review the validation manifest.'}/>
+    <Title title="New comparison" subtitle={step===1?'Step 1 of 2 · Choose what to compare.':'Step 2 of 2 · Review the tests for both versions.'}/>
     <form className="panel wizard" onSubmit={launch}>
       {step===1 && <>
         {projects.length>0 && <div className="row">
@@ -116,30 +117,37 @@ export default function Wizard({ health, refresh }) {
           </label>
           {profile && <button type="button" className="btn" onClick={remove}>Delete saved plan</button>}
         </div>}
-        <h2>Application type</h2>
-        <div className="pair">{[['api','HTTP API',Braces],['web','Website',Globe2]].map(([key,text,Icon])=>
+        <div className="pair app-types" role="group" aria-label="Application type">{[['api','HTTP API',Braces],['web','Website',Globe2]].map(([key,text,Icon])=>
           <button key={key} type="button" aria-pressed={kind===key} onClick={()=>{
             if(kind!==key){warn('');setManifest('');apply(null);select(key);choose('regression');setSource({})}
           }}><Icon/>{text}</button>)}</div>
         <label>Project name<input maxLength={64} value={project} onChange={e=>name(e.target.value)} placeholder={custom?'Project name':example} required={custom}/></label>
-        <h2>Version source</h2>
-        <div className="pair">{sources.map(([key,text,description,Icon],index)=>
-          <button key={key} type="button" disabled={index>1&&!allowed} aria-pressed={scenario===key} onClick={()=>{if(scenario!==key){choose(key);setSource({})}}}>
-            <Icon/><div>{text}<small>{description}</small></div>
-          </button>)}</div>
-        {!allowed && <p>Imports need local Docker isolation. {blocked || 'Check the controller in Settings.'}</p>}
+        <div className="wizard-sources">
+          <h2>Choose versions</h2>
+          <div className="pair">{sources.map(([key,text,description,Icon],index)=>
+            <button key={key} type="button" aria-label={text} disabled={index>1&&!allowed} aria-pressed={scenario===key} onClick={()=>{if(scenario!==key){choose(key);setSource({})}}}>
+              <Icon/><span>{text}<small>{description}</small></span>
+            </button>)}</div>
+          {!allowed && <details className="import-help"><summary>Why are imports unavailable?</summary>
+            <p>Imports need local Docker isolation. {blocked || 'Check the controller in Settings.'} <a href={repo+'/blob/main/docs/IMPORTS.md'}>Setup guide ↗</a></p>
+          </details>}
+        </div>
         {custom && <p>{website
           ? 'Provide index.html and local assets. You can build a single app.ts in the next step. External network access and server scripts are disabled.'
           : 'Provide a Node.js server.mjs listening on port 3000 with built-in modules only.'} <a href={repo+'/blob/main/docs/IMPORTS.md'}>See requirements ↗</a></p>}
         {scenario==='github' && <>
           {['repository','baselineRef','candidateRef'].map((key,i)=><label key={key}>{['GitHub repository','Baseline ref','Candidate ref'][i]}<input required placeholder={['owner/repo','main','feature'][i]} value={source[key]||''} onChange={e=>set(key,e.target.value.trim())}/></label>)}
-          <div className="pair">
-            {['baselineRoot','candidateRoot'].map((key,i)=>
-              <label key={key}>{i===0?'Baseline':'Candidate'} directory (optional)
-                <input maxLength={120} placeholder="Repository root" value={source[key]||''} onChange={e=>set(key,e.target.value.trim())}/>
-              </label>)}
-          </div>
-          <p>Choose the folder containing {website?'index.html':'server.mjs'}. Leave both blank to test the root. Use full commit IDs to pin reviewed versions.</p>
+          <details className="import-help" open={!!(source.baselineRoot||source.candidateRoot)}>
+            <summary>Project folders (optional)</summary>
+            <div className="pair">
+              {['baselineRoot','candidateRoot'].map((key,i)=>
+                <label key={key}>{i===0?'Baseline':'Candidate'} directory (optional)
+                  <input maxLength={120} placeholder="Repository root" value={source[key]||''} onChange={e=>set(key,e.target.value.trim())}/>
+                </label>)}
+            </div>
+            <p>Choose the folder containing {website?'index.html':'server.mjs'}. Leave both blank to test the root.</p>
+          </details>
+          <p>Use full commit IDs to pin the versions you reviewed.</p>
         </>}
       </>}
       {scenario==='zip' && <fieldset ref={files} className="source-files" hidden={step!==1} disabled={step!==1}>
@@ -158,20 +166,16 @@ export default function Wizard({ health, refresh }) {
             </div>)}
           </div>
         </div>}
-        <p>Set application paths, expected behavior and budgets in the JSON test plan. Do not enter secrets. <a href={repo+'/blob/main/docs/MANIFEST.md'}>Manifest guide ↗</a></p>
-        <Plan imported={custom} manifest={manifest} setManifest={setManifest}/>
-        <div className="profile-edit">
-          <div className="row">
-            <button type="button" className="btn" onClick={save}>{projects.some(p=>p.project===projectName)?'Update saved project':'Save project'}</button>
-            {saved && saved===manifest && <output>Saved locally</output>}
-          </div>
-          <small>Optional. Store this name, source type and non-secret plan on this browser only. Files and repository details are never saved in the project.</small>
+        <Plan kind={kind} review={review} imported={custom} manifest={manifest} setManifest={setManifest}/>
+        <div className="row save-plan">
+          <button type="button" onClick={save}>{projects.some(p=>p.project===projectName)?'Update saved project':'Save project'}</button>
+          {saved && saved===manifest ? <output>Saved locally</output> : <small>Keep this plan in this browser{custom?' without files or repository details':''}.</small>}
         </div>
         {custom && <label className="ack"><input type="checkbox" required/>I reviewed both sources and authorize running them in isolated local Docker environments.</label>}
       </>}
       <Alert>{error}</Alert>
       <div className="row">
-        {step===2 && <button className="btn" type="button" disabled={busy} onClick={()=>{next(1);warn('')}}><ArrowLeft/>Back</button>}
+        {step===2 && <button className="btn" type="button" disabled={busy} onClick={()=>{next(1);warn('');window.scrollTo(0,0)}}><ArrowLeft/>Back</button>}
         <div className="grow"/>
         <button className="btn primary" disabled={!health?.ok||(step===1&&!manifest)||busy} type="submit">{step===1 ? <>Configure tests <ArrowRight/></> : <><Play/>{busy?'Launching…':'Launch validation'}</>}</button>
       </div>

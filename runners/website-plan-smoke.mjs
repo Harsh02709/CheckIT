@@ -11,6 +11,10 @@ export async function checkWebsitePlan(page, url) {
   await page.goto(url + '#/new');
   await button('Website').click();
   await button('Configure tests').click();
+  const summary=page.locator('.plan-summary');
+  assert.match(await summary.textContent(), /Reserve a seat/);
+  assert.equal(await page.getByLabel('Journey name').count(), 0);
+  await button('Edit test details').click();
   await page.getByLabel('Journey name').fill('Booking checks');
   await button('Add step').click();
   const fourth = group('Step 4');
@@ -50,8 +54,17 @@ export async function checkWebsitePlan(page, url) {
   assert.deepEqual(manifest.viewports[1], {width: 800, height: 844});
   await editor.fill(JSON.stringify({...manifest, viewports: []}));
   assert.equal(await valid(), false);
+  assert(await button('Hide test details').isDisabled());
+  await button('Back').click();
+  await button('Configure tests').click();
+  assert.equal(await button('Hide test details').getAttribute('aria-expanded'), 'true');
+  assert.equal(await valid(), false);
+  await button('JSON plan').click();
   await editor.fill(JSON.stringify(manifest));
   await button('Form').click();
   assert.equal(await valid(), true);
+  await button('Hide test details').click();
+  assert.match(await summary.textContent(), /Booking checks/);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.setViewportSize(viewport);
 }

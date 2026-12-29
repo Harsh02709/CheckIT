@@ -1,0 +1,30 @@
+.wizard.panel {grid-template-columns:minmax(0,1fr);max-width:800px}
+.wizard h2 {overflow-wrap:anywhere}
+.wizard .app-types.pair {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.wizard .app-types.pair button {justify-content:center;gap:10px;padding:13px 6px}
+.wizard .app-types svg,.wizard-sources svg {width:20px;height:20px}
+.wizard-sources h2 {margin:4px 0 12px}
+.wizard .wizard-sources .pair button {padding:15px}
+.wizard-sources small {margin-top:2px}
+.wizard .import-help summary {padding:0;gap:8px;width:fit-content;font-size:13px;color:var(--muted)}
+.wizard .import-help summary:hover,.wizard .plan-toggle:hover {color:var(--ink)}
+.wizard .import-help p,.wizard .import-help .pair,.wizard-sources .import-help {margin-top:10px}
+.plan-review {min-width:0;border-block:1px solid var(--line);padding:12px 0}
+.plan-review h3 {margin:0}
+.plan-review .plan-toggle {display:flex;align-items:center;gap:8px;color:var(--accent);font-size:13px}
+.plan-toggle[aria-expanded=true] svg:last-child {transform:rotate(180deg)}
+.plan-summary {margin:8px 0 0;display:grid;gap:8px;padding:12px 15px;background:var(--rail);border-radius:9px;font-size:13px}
+.plan-summary div {display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px}
+.plan-summary dt,.save-plan button {color:var(--muted)}
+.plan-summary dd {margin:0;overflow-wrap:anywhere}
+.wizard #test-details:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin:12px 0}
+.wizard .save-plan {gap:6px 12px}
+.wizard .save-plan button {padding:5px 9px;border:1px solid var(--edge);font-size:13px}
+.wizard .save-plan output {color:var(--PASS);font-size:13px}
+@media(max-width:600px) {
+  .wizard .wizard-sources .pair {gap:8px}
+  .wizard .wizard-sources .pair button {padding:10px 12px}
+  .plan-summary div {grid-template-columns:1fr;gap:2px}
+  .plan-summary dt {font-size:12px}
+  .plan-review .plan-toggle {gap:5px;padding:6px 0}
+}
