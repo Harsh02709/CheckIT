@@ -39,3 +39,9 @@
   .evidence .split button {padding:6px;font-size:12px}
   .pixel-map {margin-inline:12px}
 }
+
+.raw-evidence {border-top:1px solid var(--line)}
+.raw-evidence>summary {font-size:13px;color:var(--muted);padding:11px 19px}
+.raw-evidence>summary:hover {color:var(--ink)}
+.raw-evidence>summary:after {margin-left:auto}
+.raw-evidence>.pair {padding:0 19px 19px}

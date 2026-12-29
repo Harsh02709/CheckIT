@@ -67,6 +67,39 @@ class ControllerTest(unittest.TestCase):
             time.sleep(.08)
         self.fail("Timed out waiting for " + target)
 
+    def test_exclusive_listener(self):
+        self.start()
+        with tempfile.TemporaryDirectory() as other:
+            result = subprocess.run(
+                [EXE, "serve", "--state", other, "--port", str(self.port)],
+                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Cannot bind loopback port", result.stderr)
+        self.assertNotIn('"event":"listening"', result.stderr)
+        self.assertTrue(self.api("/health")["ok"])
+        self.stop()
+        self.start()
+
+    def test_reject_ambiguous_requests(self):
+        self.start()
+        for prefix, issue in [('{"kind":"web",', "Duplicate key"),
+                              ('{"manifest":{"test":41.999999999999999999},', "Unsafe JSON number")]:
+            request = prefix + json.dumps(BASE)[1:]
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            conn.request("POST", "/api/runs", request,
+                         {"Content-Type": "application/json", "X-CheckIT": "1"})
+            response = conn.getresponse()
+            self.assertEqual(response.status, 400)
+            self.assertIn(issue, json.loads(response.read())["error"])
+            conn.close()
+            path = Path(self.state) / "request.json"
+            path.write_text(request)
+            cli = subprocess.run([EXE, "compare", "--request", path, "--state", self.state],
+                                 capture_output=True, text=True, timeout=5)
+            self.assertEqual(cli.returncode, 2)
+            self.assertIn(issue, cli.stderr)
+        self.assertEqual(self.api("/runs"), [])
+
     def test_inputs(self):
         self.start()
         for change in ({"kind": "binary"}, {"urls": []}, {"command": "ls"}, {"project": ""}):
@@ -97,19 +130,34 @@ class ControllerTest(unittest.TestCase):
         self.until(short, "INCONCLUSIVE")
         self.assertEqual(len(self.api("/runs")), 3)
 
-    def test_interrupt(self):
-        self.start()
+    def running_performance(self):
         manifest = self.api("/manifests/api")
         manifest["performance"].update(count=60, rps=10)
-        active = self.api("/runs", BASE | {"manifest": manifest}, 202)
-        self.until(active, "RUNNING")
+        job = self.api("/runs", BASE | {"manifest": manifest}, 202)
+        for _ in range(120):
+            run = self.api(f"/runs/{job['id']}")
+            if run["stages"] and run["stages"][-1]["name"] == "Performance":
+                self.assertEqual(run["stages"][-1]["status"], "RUNNING")
+                return run
+            time.sleep(.05)
+        self.fail("Performance stage did not start")
+
+    def test_interrupt(self):
+        self.start()
+        active = self.running_performance()
         queued = [self.api("/runs", BASE, 202) for _ in range(4)]
         self.api("/runs", BASE, 429)
         for job in [queued[-1], active]:
             path = f"/runs/{job['id']}/cancel"
             self.api(path, {})
-            self.until(job, "CANCELLED")
-            self.assertEqual(self.api(path, {})["status"], "CANCELLED")
+            cancelled = self.until(job, "CANCELLED")
+            self.assertEqual(self.api(path, {}), cancelled)
+            self.assertEqual(cancelled["checks"], job["checks"])
+            if job is active:
+                stage = cancelled["stages"][-1]
+                self.assertEqual(stage["status"], "CANCELLED")
+                self.assertEqual(stage["message"], cancelled["error"])
+            self.assertFalse((Path(self.state) / "jobs" / str(job["id"])).exists())
         self.until(queued[0], "RUNNING")
         self.stop()
         self.start()
@@ -117,28 +165,89 @@ class ControllerTest(unittest.TestCase):
             self.assertIn("interrupted", self.until(job, "ERROR")["error"])
         self.assertFalse(list((Path(self.state) / "jobs").iterdir()))
 
+    def test_queued_cancellation_write_failure(self):
+        self.start()
+        active = self.running_performance()
+        queued = self.api("/runs", BASE, 202)
+        path = f"/runs/{queued['id']}"
+        directory = Path(self.state) / "jobs" / str(queued["id"])
+        db = sqlite3.connect(Path(self.state) / "runs.sqlite")
+        self.addCleanup(db.close)
+        db.execute("""CREATE TRIGGER reject_cancel BEFORE UPDATE OF body ON runs
+            WHEN json_extract(NEW.body, '$.status') = 'CANCELLED'
+            BEGIN SELECT RAISE(ABORT, 'write unavailable'); END""")
+        self.assertIn("restart", self.api(path + "/cancel", {}, 503)["error"])
+        self.api("/health", code=503)
+        self.api("/runs", BASE, 503)
+        # Do not execute the queued input after failing to persist its cancellation.
+        self.until(active, "PASS")
+        self.assertEqual(self.api(path), queued)
+        self.assertTrue((directory / "request.json").exists())
+        self.stop()
+        db.execute("DROP TRIGGER reject_cancel")
+        self.start()
+        self.assertIn("interrupted", self.until(queued, "ERROR")["error"])
+        self.assertFalse(directory.exists())
+        self.until(active, "PASS")
+
+    @unittest.skipIf(os.geteuid() == 0, "Root can remove files from a read-only directory")
+    def test_queued_cancellation_cleanup_failure(self):
+        self.start()
+        self.running_performance()
+        queued = self.api("/runs", BASE, 202)
+        path = f"/runs/{queued['id']}"
+        directory = Path(self.state) / "jobs" / str(queued["id"])
+        directory.chmod(0o500)
+        try:
+            self.assertIn("restart", self.api(path + "/cancel", {}, 503)["error"])
+            self.api("/health", code=503)
+            self.api("/runs", BASE, 503)
+            self.assertEqual(self.api(path)["status"], "CANCELLED")
+            self.assertTrue((directory / "request.json").exists())
+        finally:
+            directory.chmod(0o700)
+        self.stop()
+        self.start()
+        self.assertEqual(self.api(path)["status"], "CANCELLED")
+        self.assertFalse(directory.exists())
+
     def test_preserve_completed_checks_after_interruption(self):
         self.start()
-        manifest = self.api("/manifests/api")
-        manifest["performance"].update(count=60, rps=10)
-        job = self.api("/runs", BASE | {"manifest": manifest}, 202)
-        path = f"/runs/{job['id']}"
-        for _ in range(120):
-            run = self.api(path)
-            if run["stages"] and run["stages"][-1]["name"] == "Performance":
-                break
-            time.sleep(.05)
-        self.assertEqual(run["stages"][-1]["status"], "RUNNING")
+        run = self.running_performance()
         self.assertEqual([s["checkRefs"] for s in run["stages"] if "checkRefs" in s],
                          [[0, 1], [2]])
         self.assertEqual(run["checks"][0]["baseline"]["body"]["id"], 42)
         self.assertNotIn("baseline", self.api("/runs")[0]["checks"][0])
         self.stop()
         self.start()
-        recovered = self.until(job, "ERROR")
+        recovered = self.until(run, "ERROR")
         self.assertEqual(recovered["checks"], run["checks"])
         self.assertEqual(recovered["stages"][-1]["status"], "ERROR")
         self.assertNotIn("metrics", recovered)
+
+    @unittest.skipIf(os.geteuid() == 0, "Root can write to a read-only directory")
+    def test_submission_and_fallback_write_failure(self):
+        self.start()
+        jobs = Path(self.state) / "jobs"
+        db = sqlite3.connect(Path(self.state) / "runs.sqlite")
+        self.addCleanup(db.close)
+        db.execute("""CREATE TRIGGER reject_error BEFORE UPDATE OF body ON runs
+            WHEN json_extract(NEW.body, '$.status') = 'ERROR'
+            BEGIN SELECT RAISE(ABORT, 'write unavailable'); END""")
+        jobs.chmod(0o500)
+        try:
+            self.assertIn("restart", self.api("/runs", BASE, 503)["error"])
+            self.api("/health", code=503)
+            self.api("/runs", BASE, 503)
+        finally:
+            jobs.chmod(0o700)
+        self.stop()
+        db.execute("DROP TRIGGER reject_error")
+        self.start()
+        [record] = self.api("/runs")
+        self.assertEqual(record["status"], "ERROR")
+        self.assertEqual(record["stages"], [])
+        self.assertFalse(list(jobs.iterdir()))
 
     def test_worker_storage_failure(self):
         self.start()

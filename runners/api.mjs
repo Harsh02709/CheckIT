@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { request } from './transport.mjs';
+import { strictJson, JsonIssue } from './strict-json.mjs';
 import { checkDepth } from './plan.mjs';
 
 export function comparison(category, name, [baseline, candidate]) {
@@ -42,10 +43,11 @@ async function inspect(origin, test, timeout, bearer) {
   if (!response.utf8) return { status, errors: [...errors, 'Expected UTF-8 JSON'] };
   let body;
   try {
-    body = JSON.parse(text);
+    body = strictJson(text);
     checkDepth(body);
-  } catch {
-    return { status, errors: [...errors, 'Expected a valid bounded JSON body'] };
+  } catch (error) {
+    const issue = error instanceof JsonIssue ? error.message : 'Expected a valid bounded JSON body';
+    return { status, errors: [...errors, issue] };
   }
   if (bearer && JSON.stringify(body).includes(bearer)) {
     throw new Error('JSON contains a disposable credential. Evidence discarded.');

@@ -77,6 +77,8 @@ class WebProfileTest(unittest.TestCase):
                     self.assertEqual(payload["manifest"], self.plan)
                     self.assertNotIn("baselinePath", payload)
                     self.assertTrue((path / "runners/static.mjs").is_file())
+                    self.assertTrue((path / "runners/strict-json.mjs").is_file())
+                    self.assertTrue((path / "runners/node_modules/jsonc-parser/package.json").is_file())
                     self.assertTrue((path / "runners/node_modules/playwright/package.json").is_file())
                     self.assertEqual(sorted(p.name for p in path.iterdir()),
                                      ["plan.json", "runners", "schemas"])

@@ -12,8 +12,13 @@ export async function checkApiPlan(page, url) {
   await button('HTTP API').click();
   await page.getByLabel('Project name').fill('Inventory checks');
   await button('Configure tests').click();
+  assert.match(await page.locator('.plan-summary').textContent(), /Read inventory/);
+  assert.equal(await button('Edit test details').getAttribute('aria-expanded'), 'false');
+  assert.equal(await button('JSON plan').count(), 0);
+  await button('Edit test details').press('Enter');
   await check(1).getByLabel('Path').fill('/stock');
   await page.getByText('Missing check').waitFor();
+  assert(await button('Hide test details').isDisabled());
   assert.equal(await valid(), false);
   page.once('dialog', d => d.accept());
   await button('Remove OpenAPI contract').click();
@@ -53,6 +58,12 @@ export async function checkApiPlan(page, url) {
   assert.equal(plan.tests[0].optional, undefined);
   assert.equal(plan.tests[1].body, false);
   assert.equal(plan.openapi, undefined);
+  for (const [prefix, issue] of [['"tests":[],', /Duplicate key/], ['"extra":1e-999,', /Unsafe JSON number/]]) {
+    await editor.fill('{' + prefix + JSON.stringify(plan).slice(1));
+    assert(await button('Form').isDisabled());
+    assert.equal(await valid(), false);
+    await page.getByRole('alert').filter({hasText:issue}).waitFor();
+  }
   await editor.fill(JSON.stringify({...plan, tests: [null]}));
   assert(await button('Form').isDisabled());
   await editor.fill(JSON.stringify(plan));
@@ -71,6 +82,8 @@ export async function checkApiPlan(page, url) {
   await dialog.getByLabel('Exact response JSON').fill('{"ok":true}');
   await button('Apply assertions').click();
   await page.getByLabel('Request path').fill('/health');
+  await button('Hide test details').click();
+  assert.match(await page.locator('.plan-summary').textContent(), /Service health/);
   await button('Launch validation').click();
   await page.locator('.page-title .PASS').waitFor();
   const id = new URL(page.url()).hash.split('/')[2];

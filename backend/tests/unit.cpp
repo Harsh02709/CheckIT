@@ -26,7 +26,19 @@ void inputs() {
   }
   rejects([] { parse(std::string(100, '[') + std::string(100, ']')); });
   rejects([] { parse("{"); });
+  rejects([] { parse(std::string("{}\0[]", 5)); });
   rejects([] { parse(std::string(max_manifest + 1, ' ')); });
+  rejects([] { parse(R"({"tests":[],"te\u0073ts":[{}]})"); });
+  rejects([] { parse(R"({"fields":{"id":4,"id":4}})"); });
+  for (auto token : {"9007199254740992", "-9007199254740992", "1e-999",
+                     "1.00000000000000001", "41.999999999999999999",
+                     "-42.0000000000000001", "1e400", "1.23e+25"})
+    rejects([&] { parse(token); });
+  expect(parse("-0.00e100001") == 0 && parse("0e-100001") == 0,
+         "A zero mantissa stays zero at every exponent");
+  auto accepted = parse(R"([{"id":4.20e1},{"id":-42.0},0.1000,1e-7,5e-324])");
+  expect(accepted == Json::parse(R"([{"id":42},{"id":-42},0.1,0.0000001,5e-324])"),
+         "JSON number notation or scoped keys");
   req["scenario"] = "github";
   rejects([&] { validate(req, false); });
   rejects([&] { validate(req, true); });
@@ -382,6 +394,13 @@ void storage() {
     item["status"] = "RUNNING";
     stage(item, {{"status", "RUNNING"}, {"name", "Preparation"}});
     db.add(item);
+    item["stages"] = Json::array();
+    item["kind"] = "web";
+    item["scenario"] = "zip";
+    item["manifest"] = {{"build", "typescript"}};
+    stage(item, {{"status", "PASS"}, {"name", "Configuration"}});
+    stage(item, {{"status", "RUNNING"}, {"name", "Build"}});
+    db.add(item);
     expect(db.list().size() == 20, "Retention bound");
     rejects([&] { db.get(1); });
   }
@@ -390,6 +409,12 @@ void storage() {
     auto job = db.get(26);
     expect(job["status"] == "ERROR" && job["stages"][0]["status"] == "ERROR",
            "Interrupted preparation");
+    auto building = db.get(27);
+    expect(building["status"] == "ERROR" &&
+               building["stages"][0]["status"] == "PASS" &&
+               building["stages"][1]["status"] == "ERROR" &&
+               !building["stages"][1].contains("outputDigests"),
+           "Interrupted build must not imply compiled outputs");
     expect(db.get(25)["status"] == "PASS", "Terminal result must survive");
   }
   fs::remove_all(dir);

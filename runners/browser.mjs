@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { setTimeout as wait } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
@@ -37,14 +38,37 @@ async function traceData(path) {
   return inline(zipSync(files), 'application/zip');
 }
 
-async function perform(page, journey, origin, errors) {
+// A visible status can still be pending. Re-resolve the locator after each
+// render and share one deadline across appearance and text changes.
+async function visibleText(locator, expected, timeout) {
+  const visible = locator.filter({ visible: true });
+  const deadline = performance.now() + timeout;
+  let actual;
+  let remaining = timeout;
+  while (remaining > 0) {
+    try {
+      actual = (await visible.innerText({ timeout: remaining })).trim();
+    } catch (error) {
+      // Preserve a real mismatch if the element subsequently disappears.
+      if (error.name !== 'TimeoutError' || actual === undefined) throw error;
+      return actual;
+    }
+    if (actual === expected) return actual;
+    const delay = Math.min(50, (deadline - performance.now()) / 2);
+    if (delay > 0) await wait(delay);
+    remaining = Math.ceil(deadline - performance.now());
+  }
+  return actual;
+}
+
+async function perform(page, journey, origin, errors, timeout) {
   const response = await page.goto(origin + journey.path, { waitUntil: 'load', timeout: 5000 });
   if (!response?.ok()) errors.push('Navigation returned ' + response?.status());
   const steps = [];
   for (const action of journey.steps) {
     const locator = page.locator(action.selector);
     try {
-      await locator.waitFor({ state: 'visible' });
+      if (!('text' in action)) await locator.waitFor({ state: 'visible' });
       if (action.click) {
         await locator.click();
         steps.push({ selector: action.selector, clicked: true });
@@ -52,7 +76,7 @@ async function perform(page, journey, origin, errors) {
         await locator.fill(action.fill);
         steps.push({ selector: action.selector, filled: true });
       } else {
-        const actual = (await locator.innerText()).trim();
+        const actual = await visibleText(locator, action.text, timeout);
         const display = actual.length > 1024 ? actual.slice(0, 1024) + '… [truncated]' : actual;
         steps.push({ selector: action.selector, actual: display, expected: action.text });
         if (actual !== action.text) errors.push(`Unexpected text at ${action.selector}`);
@@ -87,7 +111,8 @@ async function visit(browser, origin, plan, viewport, zipPath) {
     return socket.close();
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(plan.timeoutMs ?? 1500);
+  const timeout = plan.timeoutMs ?? 1500;
+  page.setDefaultTimeout(timeout);
   page.on('popup', popup => {
     record('Blocked popup window');
     popup.close().catch(() => record('Could not close popup'));
@@ -113,7 +138,7 @@ async function visit(browser, origin, plan, viewport, zipPath) {
   // execution to the response URL, and retain only the hash of Chromium's source.
   if (plan.build === 'typescript') await page.coverage.startJSCoverage({ resetOnNavigation: false });
   await context.tracing.start({ snapshots: true, screenshots: false, sources: false });
-  const steps = await perform(page, plan.journey, origin, errors);
+  const steps = await perform(page, plan.journey, origin, errors, timeout);
   const screenshot = await page.screenshot({ animations: 'disabled', timeout: 4000 });
   await context.tracing.stop({ path: zipPath });
   const behavior = { steps };
@@ -127,6 +152,8 @@ async function visit(browser, origin, plan, viewport, zipPath) {
     else if (typeof executed.source !== 'string') throw new Error('Compiled script coverage unavailable');
     else behavior.executedSha256 = createHash('sha256').update(executed.source).digest('hex');
   }
+  // Freeze journey diagnostics after the screenshot, trace and optional
+  // script coverage. Later axe scans have a separate observation window.
   behavior.errors = [...errors];
   return { page, behavior, screenshot, trace: await traceData(zipPath) };
 }

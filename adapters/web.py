@@ -12,7 +12,7 @@ from sources import ImportFailure
 
 # Microsoft Playwright v1.66.1-noble, including the matching browser binaries.
 IMAGE = "mcr.microsoft.com/playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199"
-MODULES = ("api", "browser", "performance", "plan", "run", "static", "transport")
+MODULES = ("api", "browser", "performance", "plan", "run", "static", "strict-json", "transport")
 GUARD = Path(__file__).with_name("web_guard.mjs").read_text()
 
 

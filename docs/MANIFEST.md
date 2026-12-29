@@ -29,6 +29,8 @@ Use **Add check** and **Edit assertions** in the dashboard or provide one to ten
 | `optional` | Type assertions applied only if the field exists |
 | `openapi` | Top-level inline OpenAPI 3.1 response contract |
 
+Use UTF-8 JSON with unique keys in every object. CheckIT rejects duplicate keys, including equivalent escaped spellings, and numbers that would change value when serialized as JavaScript numbers. For example, `4.20e1` is a valid representation of `42`. A response containing `41.999999999999999999` cannot satisfy the same assertion by rounding. Use strings for high-precision decimals. The controller rejects ambiguous requests before scheduling a comparison. An ambiguous response fails its assertion on the affected side.
+
 Dotted paths select JSON object members and zero-based decimal array indices such as `items.0.id`. Array metadata such as `length` is unavailable. Encode integers outside the JavaScript safe range (±9,007,199,254,740,991) as strings. Type names are object, array, integer, number, string, boolean and null. The supported OpenAPI subset is exact GET paths, explicit response codes and application/json schemas containing type, properties, required, items and boolean additionalProperties. Every declared response must correspond to a test. No external references, parameter resolution or arbitrary schema expressions are evaluated. See the example for nesting. Use non-sensitive fixtures since response bodies are included verbatim in reports.
 
 ### Authentication
@@ -39,7 +41,7 @@ No real service keys, passwords or personal tokens belong in a manifest. The run
 
 ## Website checks
 
-Specify a named `journey` with a path and one to eight steps. Each step uses a simple element, class or ID selector and exactly one action. Use `click: true` for a click, `fill` for text input and `text` for an exact assertion of trimmed visible text. At least one text assertion is mandatory. Actions execute in order. A missing selector stops the journey for that viewport. Console errors, page exceptions and network failures are collected.
+Specify a named `journey` with a path and one to eight steps. Each step uses a simple element, class or ID selector and exactly one action. Use `click: true` for a click, `fill` for text input and `text` for an exact assertion of trimmed visible text. At least one text assertion is mandatory. Actions execute in order. A text assertion waits up to `timeoutMs` for a visible match, including after a re-render. If the text stays wrong, the last visible value is evidence. A selector that never becomes visible stops the journey for that viewport. The runner collects console errors, page exceptions and network failures through the screenshot, trace and optional script coverage. The subsequent axe scan has its own results.
 
 The runner captures screenshots after the journey across one to three `viewports` and runs axe-core scans for WCAG 2.0 A/AA and 2.1 AA tags. Recorded manual-review items remain visible. Automated checks cannot establish complete accessibility compliance. Pixelmatch compares the two images at a per-pixel sensitivity of 0.1. A changed pixel percentage exceeding `maxChangedPercent` produces an advisory finding and never blocks release by itself.
 

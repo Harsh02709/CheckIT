@@ -26,7 +26,7 @@ function FieldsChanged({check}) {
     {diff.length ? <>
       <h3>Changed fields{diff.length>50?' · first 50 only':''}</h3>
       <table aria-label="Changed fields">
-        <thead><tr><th>JSON Pointer</th><th>Baseline A</th><th>Candidate B</th></tr></thead>
+        <thead><tr><th>Field</th><th>Baseline A</th><th>Candidate B</th></tr></thead>
         <tbody>{diff.slice(0,50).map(({path,message,before,after})=><tr key={path}>
           <th scope="row"><code>{path||'Response'}</code><small>{message}</small></th>
           <td><code>{before}</code></td><td><code>{after}</code></td>
@@ -92,7 +92,11 @@ function Evidence({run,check,expand,selected}) {
       <pre>{JSON.stringify(expected.details,null,2)}</pre>
     </details>}
     {['api','contract'].includes(check.category)&&<FieldsChanged check={check}/>}
-    <Screenshots check={check}/>
+    {check.category==='visual' ? <Screenshots check={check}/> :
+      <details className="raw-evidence">
+        <summary>{check.category==='browser' ? 'Journey details and traces' : 'Technical details'}</summary>
+        <div className="pair">{variants.map(key=><Observation key={key} check={check} version={key}/>)}</div>
+      </details>}
   </details>
 }
 export function Explorer({run,tab,target}) {
@@ -114,8 +118,8 @@ export function Explorer({run,tab,target}) {
       </select>
       <span className="grow"/><small>{filtered.length} checks</small>
     </div>
-    {tab==='visual'&&<p>Visual differences are findings for review. Select a screenshot to download the original.</p>}
-    {tab==='diff'&&<p>Changed fields are listed by JSON Pointer. Required assertions determine the verdict.</p>}
+    {tab==='visual'&&<p>Check the highlighted changes. Visual differences alone never block a release.</p>}
+    {tab==='diff'&&<p>Compare the current response (A) with the proposed response (B).</p>}
     {tab==='tests' && target!==undefined && !selected && <Empty>That evidence reference is unavailable. Showing all checks.</Empty>}
     {filtered.length ? filtered.map(check=><Evidence key={checks.indexOf(check)} run={run} check={check}
       selected={check===selected} expand={selected?check===selected:tab!=='tests'||check.status!=='PASS'}/>) : <Empty>No matching evidence.</Empty>}

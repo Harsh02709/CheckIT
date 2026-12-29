@@ -160,9 +160,18 @@ Json Controller::submit(Json req, const Upload &files) {
     queue.push_back(n);
   } catch (...) {
     interrupt(job, "ERROR", "Could not store job input");
-    db.save(job);
-    if (created)
-      fs::remove_all(dir);
+    try {
+      db.save(job);
+      if (created)
+        fs::remove_all(dir);
+    } catch (const std::exception &e) {
+      // Preserve the owning record and stop admission before retention can
+      // evict an input directory that requires recovery.
+      failure = "Could not finalize rejected input. Check local storage and restart.";
+      log({{"event", "submission_failed"}, {"id", n}, {"message", e.what()}});
+      ready.notify_all();
+      throw Problem(503, failure);
+    }
     throw;
   }
   ready.notify_all();
@@ -174,10 +183,21 @@ Json Controller::cancel(Id n) {
   Json job = db.get(n);
   if (n == active)
     cancel_requested = true;
-  else if (std::erase(queue, n)) {
+  else if (auto pending = std::find(queue.begin(), queue.end(), n);
+           pending != queue.end()) {
     interrupt(job, "CANCELLED", "Cancelled before execution");
-    db.save(job);
-    fs::remove_all(state / "jobs" / std::to_string(n));
+    try {
+      // Keep the input and queue entry until cancellation is durable. A
+      // failed write must never let the worker start this job on unlock.
+      db.save(job);
+      queue.erase(pending);
+      fs::remove_all(state / "jobs" / std::to_string(n));
+    } catch (const std::exception &e) {
+      failure = "Queued cancellation failed. Check local storage and restart.";
+      log({{"event", "cancellation_failed"}, {"id", n}, {"message", e.what()}});
+      ready.notify_all();
+      throw Problem(503, failure);
+    }
     ready.notify_all();
   }
   return job;
@@ -242,17 +262,22 @@ void Controller::run(Json &job) {
     auto &stages = job.at("stages");
     if (!stages.empty() && stages.back().at("status") == "RUNNING")
       stages.back()["durationMs"] = elapsed(stage_start);
-    interrupt(job, "ERROR", dynamic_cast<const Json::exception *>(&e)
-                                ? "Invalid worker evidence"
-                                : e.what());
+    // Cancellation is finalized after cleanup. Keep the interrupted stage
+    // open so it receives the same terminal state as the job.
+    if (!cancel_requested)
+      interrupt(job, "ERROR", dynamic_cast<const Json::exception *>(&e)
+                                  ? "Invalid worker evidence"
+                                  : e.what());
   }
   job["durationMs"] = elapsed(start);
 }
 void Controller::work() try {
   while (true) {
     std::unique_lock lock(mutex);
-    ready.wait(lock, [&] { return stopping || !queue.empty(); });
-    if (stopping)
+    ready.wait(lock, [&] {
+      return stopping || !failure.empty() || !queue.empty();
+    });
+    if (stopping || !failure.empty())
       return;
     active = queue.front();
     queue.pop_front();
@@ -275,7 +300,7 @@ void Controller::work() try {
     if (!cleaned)
       failure =
           "Job cleanup failed. Check local storage and Docker, then restart.";
-    if (cancel_requested && cleaned)
+    if (cancel_requested && cleaned && job.at("status") != "ERROR")
       interrupt(job, "CANCELLED", "Cancelled by operator");
     try {
       db.save(job);
@@ -291,8 +316,6 @@ void Controller::work() try {
          {"durationMs", job.at("durationMs")}});
     active = 0;
     ready.notify_all();
-    if (!failure.empty())
-      return;
   }
 } catch (const std::exception &e) {
   // A failed read or failed fallback write must not escape the worker thread.

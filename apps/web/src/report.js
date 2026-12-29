@@ -1,5 +1,6 @@
 import { sourceRows } from './sources.js'
-import { duration, tally } from './data.js'
+import { duration } from './data.js'
+import { decisionSummary } from './findings.js'
 import { coverage } from './coverage.js'
 
 export const screenshot = value => typeof value==='string' && /^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(value)
@@ -15,7 +16,7 @@ function observation(check,key) {
 }
 
 export function htmlReport(run) {
-  const scores=tally(run.checks)
+  const scores=decisionSummary(run)
   const {explanation,missing,skipped}=coverage(run)
   const list=(title,items)=>items?.length
     ? '<h3>'+title+'</h3><ul>'+items.map(name=>'<li>'+escape(name)+'</li>').join('')+'</ul>' : ''
@@ -40,7 +41,7 @@ img{max-width:100%}section>div>div{width:49%}pre{white-space:pre-wrap;background
 <body><b>CheckIT · Release report</b><h1>${title} · ${escape(run.status)}</h1>
 <p>${escape(run.createdAt)} · ${escape(run.kind)} · ${escape(run.scenario)} · ${duration(run.durationMs)}</p>
 <p>${escape(explanation||'')}</p><p>${escape(run.error||'')}</p>
-<p>${scores.passed} of ${scores.total} recorded checks passed · ${scores.blockers.length} unresolved requirements · ${scores.advisory.length} advisory findings</p>
+<p>${scores.passed} of ${scores.total} recorded checks passed · ${scores.failed.length} recorded blocking findings · ${scores.incomplete.length} incomplete · ${scores.advisory.length} advisory findings</p>
 ${list('Missing evidence',missing)}${list('Skipped checks',skipped)}
 ${sources.length ? '<h2>Source versions</h2>'+escape(run.repository||'ZIP archives')+sources.join('') : ''}
 <h2>Stages</h2><ol>${stages.join('')}</ol>

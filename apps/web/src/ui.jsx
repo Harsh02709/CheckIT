@@ -1,5 +1,6 @@
 import { CircleCheck, CircleX, CircleSlash, TriangleAlert, Clock3, Loader, MinusCircle, Globe2, Braces, ArrowUpRight, Download, ArrowRight } from 'lucide-react'
 import { guide, repo } from './data'
+import Tour from './tour'
 
 const icons = {
   PASS: CircleCheck, FAIL: CircleX, ERROR: TriangleAlert, INCONCLUSIVE: CircleSlash,
@@ -35,15 +36,14 @@ export function Landing() {
     <main>
       <section>
         <span className="eyebrow">Release validation</span>
-        <h1>See the difference <em>before you ship.</em></h1>
-        <p>Compare two versions of your API or website. Trace every release decision to its tests, screenshots and response times.</p>
+        <h1>Is this release <em>ready?</em></h1>
+        <p>Compare two versions of your API or website. See what changed and what needs fixing before you ship.</p>
         <div className="row">
           <a className="btn primary" href="#/overview">View live demo <ArrowRight/></a>
-          <a className="btn" href={guide}>Run locally</a>
         </div>
-        <small>The demo shows recorded runs. Download the Linux app from the README to run your own tests.</small>
+        <small>Explore recorded results here. Download the Linux app from the README to run your own tests.</small>
       </section>
-      <a href="#/overview" className="preview"><img src="reports/dashboard.png" alt="Explore the CheckIT dashboard and recorded validation runs"/></a>
+      <Tour preview/>
     </main>
     <footer>CheckIT — by Harsh Khatri</footer>
   </div>

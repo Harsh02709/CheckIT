@@ -4,6 +4,7 @@ import { PanelsTopLeft, History, Settings2, BookOpen, Command, Search, Sun, Moon
 import { Alert, Brand, Empty, Title, Landing, Install, Kind, Status } from './ui'
 import { guide, matches, read, active } from './data'
 import Overview from './overview'
+import Tour from './tour'
 import Detail from './detail'
 import Wizard from './wizard'
 import './style.css'
@@ -13,9 +14,19 @@ function current() {
   return location.hash.slice(2) || (__STATIC__ ? 'home' : 'overview')
 }
 
+function initialTheme() {
+  try {
+    return localStorage.getItem('theme') === 'light' ? 'light' : 'dark'
+  } catch {
+    // Reading browser storage can be disabled even on the public site.
+    return 'dark'
+  }
+}
+
 function App() {
   const [route, navigate] = useState(current)
-  const [theme, choose] = useState(localStorage.theme === 'light' ? 'light' : 'dark')
+  const [theme, choose] = useState(initialTheme)
+  const [temporaryTheme, setTemporaryTheme] = useState(false)
   const [open, toggle] = useState(false)
   const [runs, update] = useState(null)
   const [health, setHealth] = useState(null)
@@ -54,7 +65,7 @@ function App() {
     }
     const keys = event => {
       if (event.key === 'Escape') toggle(false)
-      if ((event.metaKey || event.ctrlKey) && event.key === 'k' && dialog.current) {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'k' && dialog.current && !document.querySelector('dialog[open]')) {
         event.preventDefault()
         dialog.current.showModal()
       }
@@ -70,15 +81,26 @@ function App() {
   const loaded = __STATIC__ && !!runs
   useEffect(() => {
     if (loaded || (__STATIC__ && route === 'home')) return
-    refresh()
-    if (!__STATIC__) {
-      const timer = setInterval(refresh, waiting ? 1200 : 8000)
-      return () => clearInterval(timer)
+    let stopped = false, timer
+    // A slow response must finish before another poll supersedes it.
+    async function poll() {
+      await refresh()
+      if (!stopped && !__STATIC__) timer = setTimeout(poll, waiting ? 1200 : 8000)
+    }
+    poll()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
     }
   }, [refresh, route, waiting, loaded])
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    localStorage.theme = theme
+    try {
+      localStorage.setItem('theme', theme)
+      setTemporaryTheme(false)
+    } catch {
+      setTemporaryTheme(true)
+    }
   }, [theme])
   if (__STATIC__ && route === 'home') return <Landing/>
   const [page,id,tab,target] = route.split('/')
@@ -114,7 +136,7 @@ function App() {
         <button aria-label="Change theme" onClick={switchTheme}>{palette}</button>
       </header>
       <main tabIndex={-1} id="main">
-        {__STATIC__ && <div className="demo"><Archive/><span>Demo mode · Recorded runs only. Live comparisons require the local app.</span><a href={guide}>Setup guide ↗</a></div>}
+        {__STATIC__ && <div className="demo"><Archive/><span>Demo mode · Recorded runs only. Use the local app to run tests.</span><Tour/></div>}
         <Alert>{error && <span>{error} <button onClick={refresh}>Retry</button></span>}</Alert>
         {!runs ? (!error && <Empty>Loading workspace…</Empty>) :
           page === 'run' ? (run ? <Detail key={id} run={run} tab={tab} target={target} refresh={refresh} runs={runs} writable={health?.ok}/> : <Empty>Run unavailable. <a href="#/history">Open history</a></Empty>) :
@@ -123,6 +145,7 @@ function App() {
             <Title title="Settings" subtitle="Workspace and display preferences"/>
             <section className="panel settings">
               <div><b>Appearance</b><button className="btn" onClick={switchTheme}>{palette}Use {theme === 'dark'?'light':'dark'} theme</button></div>
+              {temporaryTheme && <p>Browser storage is unavailable. Theme changes last until reload.</p>}
               <div><b>Data source</b><span>{__STATIC__ ? 'Bundled reports' : location.origin}</span></div>
               {!__STATIC__ && !health?.ok && <p>Execution is unavailable. Saved reports remain accessible.</p>}
               {health?.ok && <div><b>Trusted API imports</b><p>{health?.imports ? 'Enabled' : health?.importsReason || 'Disabled — start with --trusted-imports'}</p></div>}

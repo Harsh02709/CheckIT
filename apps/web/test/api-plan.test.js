@@ -16,6 +16,12 @@ test('exact response supports every JSON value and rejects blank or unsafe input
   }
 })
 
+test('assertion editing rejects ambiguous fields before saving or serializing',()=>{
+  assert.match(parseAssertion('fields','{"id":0,"id":1}').error,/Duplicate key/)
+  assert.match(parseAssertion('body','{"id":41.999999999999999999}').error,/Unsafe JSON number/)
+  assert.equal(parseAssertion('body','4.20e1').value,42)
+})
+
 test('field assertions validate maps, dotted keys, limits and JSON type names',()=>{
   for (const key of ['fields','required','optional']) {
     for (const text of ['{}','null','[]','{"":1}','{"bad key":true}']) assert.ok(parseAssertion(key,text).error)

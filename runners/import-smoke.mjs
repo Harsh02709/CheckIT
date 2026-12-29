@@ -43,6 +43,7 @@ async function upload(page, kind) {
     assert.equal(await file.evaluate(input => input.files[0]?.name), side+'.zip');
   }
   await page.getByRole('button', {name: 'Configure tests'}).click();
+  await page.getByRole('button', {name: 'Edit test details'}).click();
   const build = page.getByRole('checkbox', {name: /Build app.ts/});
   if (kind === 'web') {
     await build.check();
@@ -52,6 +53,7 @@ async function upload(page, kind) {
     await page.getByRole('button', {name: 'Form', exact: true}).click();
     await build.uncheck();
   } else assert.equal(await build.count(), 0);
+  await page.getByRole('button', {name: 'Hide test details'}).click();
   const consent = page.getByRole('checkbox', {name: /I reviewed both sources/});
   assert(await consent.evaluate(input => input.validity.valueMissing));
   await consent.check();

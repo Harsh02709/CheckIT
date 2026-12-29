@@ -2,6 +2,7 @@
 import { checkApiPlan } from './api-plan-smoke.mjs';
 import { checkWebsitePlan } from './website-plan-smoke.mjs';
 import { checkHistory } from './history-smoke.mjs';
+import { checkTour } from './tour-smoke.mjs';
 import { checkVisual } from './visual-smoke.mjs';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -10,6 +11,32 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import assert from 'node:assert/strict';
+
+async function checkStorageFallback(browser, url) {
+  for (const mode of ['blocked', 'full']) {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(mode => {
+      if (mode === 'blocked') {
+        Object.defineProperty(window, 'localStorage', {
+          get() { throw new DOMException('Storage disabled', 'SecurityError'); }
+        });
+      } else {
+        Storage.prototype.setItem = () => { throw new DOMException('Storage full', 'QuotaExceededError'); };
+      }
+    }, mode);
+    await page.goto(url);
+    await page.getByRole('link', {name: 'View live demo'}).click({timeout: 5000});
+    await page.locator('.runs tbody tr').nth(3).waitFor();
+    await page.getByRole('button', {name: 'Change theme'}).click();
+    await page.locator('html[data-theme="light"]').waitFor();
+    await page.getByRole('link', {name: 'Settings'}).click();
+    await page.getByText(/theme changes last until reload/i).waitFor();
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+}
 
 const capture = process.argv.includes('--capture');
 const live = process.argv.includes('--live');
@@ -45,8 +72,16 @@ try {
     await button('Configure tests').click();
     await button('Save project').click();
     await page.getByText('Saved locally').waitFor();
+    // Keep the real controller responses, but make health slower than the
+    // active polling interval. Repeated polls must not mask completion.
+    await page.route('**/api/health', async route => {
+      await wait(1600);
+      await route.continue();
+    });
     await button('Launch validation').click();
-    await page.locator('.page-title .FAIL').waitFor();
+    await page.locator('.page-title .RUNNING, .page-title .QUEUED').waitFor({timeout: 10000});
+    await page.locator('.page-title .FAIL').waitFor({timeout: 15000});
+    await page.unrouteAll({behavior:'wait'});
     await page.locator('.score a').filter({hasText:/^Read inventory$/}).click();
     const targeted = page.locator('.evidence.targeted[open]');
     await targeted.waitFor();
@@ -54,9 +89,15 @@ try {
     assert(await targeted.locator(':scope > summary').evaluate(node=>node===document.activeElement));
     const change = targeted.getByRole('row').filter({hasText:'/body/id'});
     assert.deepEqual(await change.locator('td').allTextContents(), ['42','"42"']);
+    assert.equal(await targeted.locator('.raw-evidence').evaluate(node=>node.open),false);
+    await targeted.locator('.raw-evidence summary').click();
+    assert.equal(await targeted.locator('.raw-evidence pre').count(),2);
     await targeted.locator('.expected summary').click();
     assert.equal(JSON.parse(await targeted.locator('.expected pre').textContent()).fields.id,42);
     await page.locator('.run-tabs').getByRole('link',{name:'Overview'}).click();
+    const technical = page.locator('.technical-details');
+    assert.equal(await technical.evaluate(node=>node.open),false);
+    await technical.locator(':scope > summary').click();
     await page.locator('.stage-link').filter({hasText:'schema'}).click();
     await page.locator('.targeted[open] .expected summary').click();
     assert(page.url().endsWith('/tests/2'));
@@ -103,6 +144,7 @@ try {
     errors.length=0;
   } else {
     if(!capture){
+      await checkTour(page);
       await link('View live demo').click();
     }
     await page.locator('.runs tbody tr').nth(3).waitFor();
@@ -116,12 +158,14 @@ try {
     assert.equal(await imgs.evaluateAll(images=>images.every(i=>i.naturalWidth>0)),true);
     await page.setViewportSize({width:390,height:844});
     await page.screenshot({path:'build/mobile.png'});
+    if (!capture) await checkTour(page, true);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.goto(url+'#/new');
     await page.getByText('Appearance',{exact:true}).waitFor();
     assert.equal(await page.locator('input[type=file],form').count(),0);
     await checkHistory(page, url);
     await checkVisual(page, url);
+    if (!capture) await checkStorageFallback(browser, url);
   }
   assert.deepEqual(errors,[]);
   console.log(live?'Local wizard, comparison and exports passed.':'Read-only Pages, responsive layout and PNG evidence passed.');

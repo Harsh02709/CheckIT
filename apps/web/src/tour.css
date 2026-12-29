@@ -1,0 +1,42 @@
+.tour-preview {
+  display:block;position:relative;width:100%;padding:0;border-radius:12px;isolation:isolate
+}
+.tour-preview img {height:auto}
+.tour-preview:after {
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(transparent 58%,#080b10a8)
+}
+.play-action {display:inline-flex;align-items:center;gap:9px;white-space:nowrap}
+.play-action time {font:12px var(--mono);opacity:.85}
+.tour-preview .play-action {
+  position:absolute;bottom:7%;left:50%;transform:translateX(-50%);z-index:1;
+  padding:12px 19px;border:1px solid #ffffff40;border-radius:24px;
+  background:#16191df5;color:#fff;box-shadow:0 4px 25px #0007;
+  font-size:14px;font-weight:540;transition:background-color .15s,border-color .15s
+}
+.tour-preview:hover .play-action {background:#23282b;border-color:var(--lime)}
+.tour-preview svg {color:var(--lime)}
+.tour-link {margin-left:auto;color:var(--accent);padding:3px;display:flex;font-size:12px}
+.tour-link svg {width:13px;height:13px}
+.tour-dialog {
+  margin:auto;padding:0;width:min(1180px,96vw);max-height:94dvh;max-width:96vw;
+  overscroll-behavior:contain;background:var(--panel)
+}
+.tour-dialog::backdrop {background:#050708db}
+body:has(.tour-dialog[open]) {overflow:hidden}
+.tour-title {display:flex;align-items:center;justify-content:space-between;padding:10px 14px 10px 21px}
+.tour-title h2 {font-size:16px}
+.tour-dialog video {width:100%;aspect-ratio:16/9;max-height:calc(94dvh - 119px);display:block;background:black}
+.tour-dialog video:focus-visible {outline-offset:-3px}
+.tour-dialog p {margin:12px 20px}
+.tour-dialog p a {text-decoration:underline;color:var(--accent)}
+.tour-text summary {padding:11px 21px;justify-content:space-between;color:var(--muted)}
+.tour-text ol {list-style:none;padding:0 18px 14px;margin:0}
+.tour-text li {display:flex;align-items:baseline;border-top:1px solid var(--line);gap:9px;padding:6px 0}
+.tour-text li button {font:13px var(--mono);color:var(--accent)}
+@media (max-width:740px) {
+  .tour-link time {display:none}
+  .tour-preview .play-action {font-size:13px;padding:9px 14px}
+  .tour-text li {font-size:13px;gap:4px}
+  .tour-title h2 {font-size:15px}
+}
