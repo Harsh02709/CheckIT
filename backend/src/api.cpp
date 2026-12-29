@@ -34,6 +34,12 @@ Json submit(Controller &app, const Request &req) {
 } // namespace
 void serve(Controller &app, int port) {
   Server server;
+  // cpp-httplib defaults to SO_REUSEPORT on Linux. Two independent
+  // controllers would then share one origin and interleave their histories.
+  server.set_socket_options([](socket_t socket) {
+    if (!httplib::set_socket_opt(socket, SOL_SOCKET, SO_REUSEADDR, 1))
+      throw std::runtime_error("Cannot configure local listener");
+  });
   server.new_task_queue = []() { return new ThreadPool(8, 8, 16); };
   server.set_payload_max_length(max_upload * 2 + 128 * 1024);
   server.set_read_timeout(10, 0).set_write_timeout(15, 0);
@@ -89,8 +95,10 @@ void serve(Controller &app, int port) {
   });
   if (!server.set_mount_point("/", "apps/web/dist"))
     log({{"event", "ui_not_built"}});
+  if (!server.bind_to_port("127.0.0.1", port))
+    throw std::runtime_error("Cannot bind loopback port " + std::to_string(port));
   log({{"event", "listening"}, {"host", "127.0.0.1"}, {"port", port}});
-  if (!server.listen("127.0.0.1", port))
+  if (!server.listen_after_bind())
     throw std::runtime_error("Cannot listen on loopback");
 }
 } // namespace checkit

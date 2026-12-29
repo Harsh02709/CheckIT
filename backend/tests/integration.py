@@ -67,6 +67,39 @@ class ControllerTest(unittest.TestCase):
             time.sleep(.08)
         self.fail("Timed out waiting for " + target)
 
+    def test_exclusive_listener(self):
+        self.start()
+        with tempfile.TemporaryDirectory() as other:
+            result = subprocess.run(
+                [EXE, "serve", "--state", other, "--port", str(self.port)],
+                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Cannot bind loopback port", result.stderr)
+        self.assertNotIn('"event":"listening"', result.stderr)
+        self.assertTrue(self.api("/health")["ok"])
+        self.stop()
+        self.start()
+
+    def test_reject_ambiguous_requests(self):
+        self.start()
+        for prefix, issue in [('{"kind":"web",', "Duplicate key"),
+                              ('{"manifest":{"test":41.999999999999999999},', "Unsafe JSON number")]:
+            request = prefix + json.dumps(BASE)[1:]
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            conn.request("POST", "/api/runs", request,
+                         {"Content-Type": "application/json", "X-CheckIT": "1"})
+            response = conn.getresponse()
+            self.assertEqual(response.status, 400)
+            self.assertIn(issue, json.loads(response.read())["error"])
+            conn.close()
+            path = Path(self.state) / "request.json"
+            path.write_text(request)
+            cli = subprocess.run([EXE, "compare", "--request", path, "--state", self.state],
+                                 capture_output=True, text=True, timeout=5)
+            self.assertEqual(cli.returncode, 2)
+            self.assertIn(issue, cli.stderr)
+        self.assertEqual(self.api("/runs"), [])
+
     def test_inputs(self):
         self.start()
         for change in ({"kind": "binary"}, {"urls": []}, {"command": "ls"}, {"project": ""}):
