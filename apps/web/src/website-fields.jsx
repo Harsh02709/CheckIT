@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { ArrowUp, ArrowDown, Plus, Trash2 } from 'lucide-react'
 import { actionOf, changeAction, maxSteps, maxViews, nextSize, sizes } from './website-plan.js'
 import './website-fields.css'
@@ -9,8 +9,16 @@ const remove = (items,index) => items.filter((_,i)=>index!==i)
 
 function useEntryFocus() {
   const section=useRef(null)
+  const pending=useRef(null)
+  // Focus the newly rendered row before the next keystroke can target another input.
+  useLayoutEffect(()=>{
+    if (!pending.current) return
+    const {index,selector}=pending.current
+    pending.current=null
+    section.current.querySelectorAll('[role=group]')[index]?.querySelector(selector)?.focus()
+  })
   function focus(index,selector) {
-    requestAnimationFrame(()=>section.current?.querySelectorAll('[role=group]')[index]?.querySelector(selector)?.focus())
+    pending.current={index,selector}
   }
   return [section,focus]
 }
