@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Play, Globe2, Braces, Package, GitBranch, FileArchive } from 'lucide-react'
 import Plan from './plan'
 import { loadProjects, saveProject, removeProject } from './profiles'
@@ -12,6 +12,7 @@ const sources = [
   ['github','GitHub refs','Two branches, tags or commits from one repository.',GitBranch]
 ]
 export default function Wizard({ health, refresh }) {
+  const files=useRef(null)
   const [step,next]=useState(1)
   const [kind,select]=useState('api')
   const [project,name]=useState('')
@@ -46,6 +47,7 @@ export default function Wizard({ health, refresh }) {
     const entry=projects.find(p=>p.project===value)
     apply(entry||null)
     setSource({})
+    for (const file of files.current?.elements ?? []) file.value=''
     warn('')
     savedAs('')
     name(value)
@@ -72,11 +74,11 @@ export default function Wizard({ health, refresh }) {
     e.preventDefault()
     warn('')
     if (!health?.ok) return warn('Execution is unavailable until the controller recovers.')
+    if (custom && !allowed) return warn('Imports unavailable.')
     if (step===1) {
       savedAs('')
-      if (custom && !allowed) return warn('Imports unavailable.')
       if (custom && !project.trim()) return warn('Name this validation project.')
-      if (scenario==='zip' && [source.baseline, source.candidate].some(f=>!f || f.size>5*1024*1024)) return warn('Select two ZIP files up to 5 MiB each.')
+      if (scenario==='zip' && [source.baseline, source.candidate].some(f=>!f?.size || f.size>5*1024*1024)) return warn('Select two ZIP files up to 5 MiB each.')
       next(2)
       return
     }
@@ -103,7 +105,7 @@ export default function Wizard({ health, refresh }) {
   return <>
     <Title title="New comparison" subtitle={step===1?'Step 1 of 2 · Choose a project and its sources.':'Step 2 of 2 · Review the validation manifest.'}/>
     <form className="panel wizard" onSubmit={launch}>
-      {step===1 ? <>
+      {step===1 && <>
         {projects.length>0 && <div className="row">
           <label className="grow">Saved project
             <select value={profile?.project||''} onChange={e=>load(e.target.value)}>
@@ -138,11 +140,23 @@ export default function Wizard({ health, refresh }) {
           </div>
           <p>Choose the folder containing {website?'index.html':'server.mjs'}. Leave both blank to test the root. Use full commit IDs to pin reviewed versions.</p>
         </>}
-        {scenario==='zip'  && <div className="pair">
+      </>}
+      {scenario==='zip' && <fieldset ref={files} className="source-files" hidden={step!==1} disabled={step!==1}>
+        <div className="pair">
           {['baseline','candidate'].map(key=><label key={key}>{key} ZIP<input type="file" required accept=".zip" onChange={e=>set(key,e.target.files[0])}/></label>)}
-        </div>}
-      </> : <>
+        </div>
+      </fieldset>}
+      {step===2 && <>
         <h2>{project.trim()||example} · {sources.find(s=>s[0]===scenario)[1]}</h2>
+        {custom && <div className="source-review">
+          <b>{scenario==='zip'?'Selected archives':source.repository}</b>
+          <div className="pair">
+            {['baseline','candidate'].map((side,index)=><div key={side}>
+              <small>{index===0?'Baseline A':'Candidate B'}</small>
+              {scenario==='zip' ? source[side].name : <code>{source[side+'Ref']} · /{source[side+'Root']||''}</code>}
+            </div>)}
+          </div>
+        </div>}
         <p>Set application paths, expected behavior and budgets in the JSON test plan. Do not enter secrets. <a href={repo+'/blob/main/docs/MANIFEST.md'}>Manifest guide ↗</a></p>
         <Plan imported={custom} manifest={manifest} setManifest={setManifest}/>
         <div className="profile-edit">

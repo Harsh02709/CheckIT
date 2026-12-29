@@ -1,3 +1,4 @@
+import SourcePanel from './source-panel'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Download, Square, CircleCheck, CircleSlash, Info } from 'lucide-react'
 import { read, post, active, duration, formatDate, kinds, label, tally } from './data'
@@ -81,6 +82,7 @@ export default function Detail({run,tab='summary',target,refresh,runs,writable})
     <nav className="tabs run-tabs" aria-label="Run details">{tabs.map(([key,name])=><a href={'#/run/'+run.id+'/'+key} key={key} aria-current={key===tab?'page':undefined}>{name}</a>)}</nav>
     {error && <Alert>{error}<button onClick={()=>{warn('');reload(retry+1)}}>Retry</button></Alert>}
     <Alert>{run.error}</Alert>
+    {['summary','report'].includes(tab) && <SourcePanel run={current}/>}
     {tab==='summary' ? <Summary run={current}/> :
       tab==='compare' ? <HistoryComparison run={current} runs={runs}/> :
       !ready ? <Empty>{waiting?'Evidence will be available when the run ends.':'Loading evidence…'}</Empty> :

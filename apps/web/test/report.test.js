@@ -48,3 +48,26 @@ test('semantic diff is bounded and preserves literal JSON pointer keys',()=>{
   ])
   assert.equal(changes(input,output,2).length,2)
 })
+
+import { sourceRows } from '../src/sources.js'
+test('reports distinguish requested refs and resolved commits and escape source text',()=>{
+  const commits = {baseline:'1'.repeat(40),candidate:'2'.repeat(40)}
+  const archiveDigests = {baseline:'a'.repeat(64),candidate:'b'.repeat(64)}
+  const run = {scenario:'github',repository:'org/catalog',checks:[],baselineRef:'stable',candidateRef:'<script>',
+    baselineRoot:'api/legacy',candidateRoot:'api/next',stages:[
+      {name:'Source intake',status:'PASS',archiveDigests},
+      {name:'Archive extraction',status:'PASS',commits}
+    ]}
+  const html=htmlReport(run)
+  assert(!html.includes('<script>'))
+  for (const value of ['org/catalog','&lt;script&gt;','stable','/api/legacy','/api/next',...Object.values(commits),...Object.values(archiveDigests)]) {
+    assert(html.includes(value),value)
+  }
+  assert(matches(run,'org/catalog'))
+  assert(matches(run,'api/next'))
+  assert(matches(run,commits.candidate.slice(0,12)))
+  run.stages[1].status='ERROR'
+  assert(!htmlReport(run).includes(commits.candidate))
+  assert.equal(sourceRows({...run,scenario:'zip'})[0].fields.length,1)
+  assert.deepEqual(sourceRows({...run,scenario:'control'}),[])
+})

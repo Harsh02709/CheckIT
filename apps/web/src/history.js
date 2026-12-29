@@ -38,6 +38,10 @@ export function compareHistory(selected, current) {
   if (profile(selected) !== profile(current) || selected.repository !== current.repository) {
     return { reason: 'The source profiles or repositories differ.' }
   }
+  if (current.scenario==='github' && ['baselineRoot','candidateRoot'].some(key=>
+    (selected[key] ?? '') !== (current[key] ?? ''))) {
+    return { reason: 'The GitHub project directories differ.' }
+  }
   const unavailable = { reason: 'The checks could not be matched unambiguously.' }
   if (!selected.checks?.length || !current.checks?.length) return unavailable
   const indexed = [...selected.checks, ...current.checks].every(check => Number.isInteger(check.index))

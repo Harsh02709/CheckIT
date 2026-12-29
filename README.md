@@ -24,7 +24,7 @@ bash scripts/build.sh
 ./build/checkit serve
 ```
 
-Open **http://127.0.0.1:3000**. Choose **New comparison**, select **HTTP API** or **Website**, and start with a **Control example**. Review the plan and launch validation. Repeat with **Regression example**. Open **Compare runs** to see which checks changed and compare measured latency for matching plans. Use **Report** to download self-contained HTML or JSON. Saved project plans stay in this browser. Completed runs and evidence live in the controller's SQLite database.
+Open **http://127.0.0.1:3000**. Choose **New comparison**, select **HTTP API** or **Website**, and start with a **Control example**. Review the plan and launch validation. Repeat with **Regression example**. Select a finding in **Release readiness** to open the exact check. Expand **Expected** to inspect its assertions. Use **Performance** to inspect individual requests and **Compare runs** to see which outcomes changed for matching plans. For imported sources, open **Source versions** to check the digests and resolved GitHub commits. Use **Report** to download self-contained HTML or JSON. Saved project plans stay in this browser. Completed runs and evidence live in the controller's SQLite database.
 
 | Example | Control | Regression |
 | --- | --- | --- |

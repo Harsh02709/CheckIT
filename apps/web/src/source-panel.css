@@ -1,0 +1,15 @@
+.sources {margin:0 0 18px;font-size:13px}
+.sources summary {font-weight:560;flex-wrap:wrap;gap:6px 14px}
+.sources summary:after {margin-left:auto}
+.sources .pair {padding:0 18px 18px;gap:24px}
+.sources dl,.sources dd {margin:0}
+.sources dl>div {border-top:1px solid var(--line);padding:7px 0}
+.sources dt {font-size:12px;color:var(--quiet)}
+.sources dd code {color:var(--ink);user-select:all}
+.history-comparison .sources {margin:14px 0 0}
+.history-comparison .sources .pair {grid-template-columns:1fr}
+.history-comparison .sources summary {padding:10px 12px}
+.wizard .source-files {margin:0;padding:0;border:0;min-width:0}
+.wizard .source-review {background:var(--fill);padding:14px;border-radius:8px;font-size:13px;overflow-wrap:anywhere}
+.source-review .pair {margin-top:8px}
+.source-review small {margin-bottom:4px}

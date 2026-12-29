@@ -33,6 +33,16 @@ async function upload(page, kind) {
     });
   }
   await page.getByRole('button', {name: 'Configure tests'}).click();
+  for (const side of ['baseline', 'candidate']) {
+    assert((await page.locator('.source-review').textContent()).includes(side + '.zip'));
+  }
+  await page.getByRole('checkbox', {name: /I reviewed both sources/}).check();
+  await page.getByRole('button', {name: 'Back'}).click();
+  for (const side of ['baseline', 'candidate']) {
+    const file = page.getByLabel(side + ' ZIP');
+    assert.equal(await file.evaluate(input => input.files[0]?.name), side+'.zip');
+  }
+  await page.getByRole('button', {name: 'Configure tests'}).click();
   const build = page.getByRole('checkbox', {name: /Build app.ts/});
   if (kind === 'web') {
     await build.check();
@@ -67,7 +77,14 @@ async function upload(page, kind) {
   for (const name of ['Import configuration', 'Source intake', 'Archive extraction', 'Isolated startup']) {
     assert.equal(stages.get(name)?.status, 'PASS', name);
   }
-  for (const digest of digests) assert(stages.get('Source intake').message.includes(digest));
+  await page.locator('.sources summary').click();
+  const sourceDetails = await page.locator('.sources').textContent();
+  for (const digest of digests) {
+    const [side, , hash] = digest.split(' ');
+    assert(stages.get('Source intake').message.includes(digest));
+    assert.equal(stages.get('Source intake').archiveDigests[side],hash);
+    assert(sourceDetails.includes(hash));
+  }
   // These reviewed pairs intentionally regress. A failed import cannot satisfy this check.
   assert.equal(run.status, 'FAIL');
   if (kind === 'api') {

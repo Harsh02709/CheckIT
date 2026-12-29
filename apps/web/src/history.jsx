@@ -1,3 +1,4 @@
+import SourcePanel from './source-panel'
 import { useState } from 'react'
 import { ArrowUpRight, Info } from 'lucide-react'
 import { active, duration, formatDate, kinds, label, tally } from './data'
@@ -16,6 +17,7 @@ function RunCard({run, title}) {
     <a href={'#/run/'+run.id} aria-label={'Open run #'+run.id+' · '+run.project}>{run.project} <ArrowUpRight size={16}/></a>
     <p>{formatDate(run.createdAt)} · {kinds[run.scenario]} · {duration(run.durationMs)}</p>
     {run.error ? <p>{run.error}</p> : <p>{total ? passed+' of '+total+' checks passed' : 'No checks recorded'}</p>}
+    <SourcePanel run={run}/>
   </article>
 }
 

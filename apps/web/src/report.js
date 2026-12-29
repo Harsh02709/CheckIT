@@ -1,3 +1,4 @@
+import { sourceRows } from './sources.js'
 import { duration, tally } from './data.js'
 import { coverage } from './coverage.js'
 
@@ -24,6 +25,9 @@ export function htmlReport(run) {
     return '<li>'+escape(stage.name)+' · '+escape(stage.status)+' · '+duration(stage.durationMs)+
       '<br>'+escape(stage.message)+(links.length ? '<br>'+links.join(' · ') : '')+'</li>'
   })
+  const sources = sourceRows(run).map(({title,fields})=>
+    '<h3>'+title+'</h3><dl>'+fields.map(([name,value])=>
+      '<dt>'+name+'</dt><dd><code>'+escape(value)+'</code></dd>').join('')+'</dl>')
   const title=escape(run.project)+' · #'+escape(run.id)
   return `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -38,6 +42,7 @@ img{max-width:100%}section>div>div{width:49%}pre{white-space:pre-wrap;background
 <p>${escape(explanation||'')}</p><p>${escape(run.error||'')}</p>
 <p>${scores.passed} of ${scores.total} recorded checks passed · ${scores.blockers.length} unresolved requirements · ${scores.advisory.length} advisory findings</p>
 ${list('Missing evidence',missing)}${list('Skipped checks',skipped)}
+${sources.length ? '<h2>Source versions</h2>'+escape(run.repository||'ZIP archives')+sources.join('') : ''}
 <h2>Stages</h2><ol>${stages.join('')}</ol>
 <h2>Evidence</h2>${run.checks.map((check,index)=>`<section id="check-${index}"><h3>${escape(check.name)} · ${escape(check.status)}</h3>
 <p>${check.blocking?'Required':'Advisory'} · ${escape(check.category)} · ${escape(check.message)}</p>

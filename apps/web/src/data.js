@@ -1,3 +1,4 @@
+import { sourceTerms } from './sources.js'
 export const repo = 'https://github.com/Harsh02709/CheckIT'
 export const guide = repo + '#readme'
 export const active = r => ['RUNNING', 'QUEUED'].includes(r.status)
@@ -11,7 +12,7 @@ export function duration(ms) {
 }
 export const kinds = { control: 'Control', regression: 'Regression', zip: 'ZIP', github: 'GitHub' }
 export function matches(run, query) {
-  const terms = [run.project, '#' + run.id, label(run.kind), run.status, kinds[run.scenario]]
+  const terms = [run.project, '#' + run.id, label(run.kind), run.status, kinds[run.scenario], ...sourceTerms(run)]
   return terms.join(' ').toLowerCase().includes(query.toLowerCase().trim())
 }
 export function tally(checks = []) {
