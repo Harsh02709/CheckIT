@@ -49,7 +49,19 @@ try {
     await link('API diff').click();
     await page.locator('.fields code').first().waitFor();
     await link('Performance').click();
-    await page.locator('.chart').waitFor();
+    const slider = page.getByRole('slider', {name:'Inspect latency sample'});
+    await slider.waitFor();
+    await slider.press('ArrowRight');
+    assert.equal(await slider.inputValue(), '2');
+    const id = new URL(page.url()).hash.split('/')[2];
+    const {metrics, manifest} = await (await page.request.get(url+'api/runs/'+id)).json();
+    const legend = await page.locator('.chart .legend').textContent();
+    const table = page.getByRole('table',{name:'Latency and reliability'});
+    for (const side of ['baseline','candidate']) {
+      assert(legend.includes(metrics[side].samples[1].toFixed(3)+' ms'));
+      assert((await table.getByRole('row',{name:/p95/}).textContent()).includes(metrics[side].p95.toFixed(3)+' ms'));
+    }
+    assert((await page.locator('.workload').textContent()).includes('GET '+manifest.performance.path));
     await link('Report').click();
     for(const format of ['HTML','JSON']){
       const [download]=await Promise.all([page.waitForEvent('download'),button(format).click()]);

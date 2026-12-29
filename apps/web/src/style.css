@@ -214,10 +214,6 @@ details[open] summary:after {content:'−'}
 .evidence>p,.evidence>.pair {padding:0 19px 19px;font-size:13px}
 .evidence img {width:100%;display:block;margin-bottom:9px;border:1px solid var(--line);border-radius:7px}
 pre {white-space:pre-wrap;background:var(--bg);padding:14px;margin:0 0 10px;border-radius:8px}
-.chart .row {font-size:12px;margin:9px 0}
-.chart .row span {color:var(--RUNNING)}
-.chart .row span+span {color:var(--PASS)}
-.chart>svg {height:165px;width:100%}
 .note {font-size:12px;margin:15px 20px}
 .settings>div {justify-content:space-between;gap:28px;padding:18px 0;flex-wrap:wrap}
 .settings>div+div {border-top:1px solid var(--line)}

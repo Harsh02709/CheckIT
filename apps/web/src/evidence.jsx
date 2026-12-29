@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Download, Search } from 'lucide-react'
-import { duration } from './data'
+import Measurements from './performance.jsx'
 import { Status, Empty } from './ui'
 import { changes } from './diff'
 import { screenshot, trace } from './report'
@@ -76,37 +76,10 @@ export function Explorer({checks,tab}) {
     {filtered.length ? filtered.map((check,i)=><Evidence key={check.name+i} check={check} expand={tab!=='tests'||check.status!=='PASS'}/>) : <Empty>No matching evidence.</Empty>}
   </>
 }
-function Chart({metrics}) {
-  const series=variants.map(v=>metrics[v].samples||[])
-  const max=Math.max(...series.flat(),1)
-  const n=Math.max(...series.map(s=>s.length))
-  if(n<2) return null
-  return <div className="chart">
-    <h3>Response time by sample</h3>
-    <div className="row"><span>Baseline A</span><span>Candidate B</span></div>
-    <small>{duration(max)}</small>
-    <svg viewBox="0 0 640 130" preserveAspectRatio="none" role="img" aria-label="Request latency in milliseconds by sample">
-      {[5,65,125].map(y=><path key={y} d={'M0 '+y+'H640'} stroke="var(--line)" strokeDasharray="4 3"/>)}
-      {series.map((samples,i)=><polyline key={i} points={samples.map((s,j)=>j/(n-1)*640+','+(125-120*s/max)).join(' ')} stroke={i?'var(--PASS)':'var(--RUNNING)'} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={2}/>)}
-    </svg>
-    <div className="row"><small>0 ms</small><div className="grow"/><small>{n} samples</small></div>
-  </div>
-}
-export function Performance({metrics,checks}) {
-  const stats = {
-    Requests:m=>m.count,
-    'Error rate':m=>m.count?(100*m.errors/m.count).toFixed(1)+'%':'—',
-    'Median':m=>duration(m.p50), p95:m=>duration(m.p95), p99:m=>duration(m.p99)
-  }
+export function Performance({run}) {
   return <>
-    {metrics?.baseline&&metrics?.candidate ?
-      <section className="panel scroll">
-        <Chart metrics={metrics}/>
-        <table><thead><tr><th>Metric</th><th>Baseline A</th><th>Candidate B</th></tr></thead>
-          <tbody>{Object.entries(stats).map(([key,format])=><tr key={key}><td>{key}</td>{variants.map(v=><td key={v}>{format(metrics[v])}</td>)}</tr>)}</tbody>
-        </table>
-        <p className="note">A dash indicates an unavailable measurement. The p95 needs 20 samples and p99 needs 100.</p>
-      </section> : <Empty>No performance measurements available.</Empty>}
-    {checks.filter(c=>c.category==='performance').map((check,i)=><Evidence key={i} check={check} expand/>)}
+    {run.metrics?.baseline && run.metrics?.candidate
+      ? <Measurements run={run}/> : <Empty>No performance measurements available.</Empty>}
+    {run.checks.filter(c=>c.category==='performance').map((check,i)=><Evidence key={i} check={check} expand/>)}
   </>
 }

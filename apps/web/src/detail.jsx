@@ -85,7 +85,7 @@ export default function Detail({run,tab='summary',refresh,runs,writable}) {
         <Score run={current}/>
         <Explorer tab="report" checks={current.checks}/>
       </> :
-      tab==='performance' ? <Performance metrics={current.metrics} checks={current.checks}/> :
+      tab==='performance' ? <Performance run={current}/> :
       <Explorer key={tab} tab={tab} checks={current.checks}/>}
   </>
 }

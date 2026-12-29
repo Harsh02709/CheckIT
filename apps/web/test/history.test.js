@@ -51,7 +51,9 @@ test('a different project, profile, plan or unfinished run suppresses outcome an
 
 test('performance numbers come only from complete, paired measurements',()=>{
   const {baseline,candidate} = control.metrics
-  assert.equal(measured(control).increase,candidate.p95-baseline.p95)
+  assert.equal(measured(control).increase,Number((candidate.p95-baseline.p95).toFixed(3)))
+  const metrics = { baseline:{...baseline,p95:20}, candidate:{...candidate,p95:20.001} }
+  assert.equal(measured({...control,metrics}).increase,0.001)
   assert.equal(measured({...control,status:'INCONCLUSIVE'}).candidate,candidate.p95)
   for (const patch of [{metrics:null},{status:'ERROR'},{checks:[]},
     ...[{samples:[]},{count:3},{p95:null},{errors:baseline.count}].map(values=>({

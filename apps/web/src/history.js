@@ -68,7 +68,7 @@ export function measured(run) {
   if (rate(baseline) > (plan.maxErrorPercent ?? 0)) return null
   return {
     baseline: baseline.p95, candidate: candidate.p95,
-    increase: candidate.p95 - baseline.p95,
+    increase: (Math.round(candidate.p95 * 1000) - Math.round(baseline.p95 * 1000)) / 1000,
     baselineErrors: rate(baseline), candidateErrors: rate(candidate),
   }
 }

@@ -1,0 +1,26 @@
+.performance {font-variant-numeric:tabular-nums}
+.workload {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.workload>div {padding:19px 23px;overflow-wrap:anywhere}
+.workload>div+div {border-left:1px solid var(--line)}
+.workload b {display:block;margin:4px 0;font-size:17px;letter-spacing:-.03em}
+.chart h3 {margin:0}
+.chart .row {font-size:12px;margin-bottom:14px}
+.chart .legend {gap:12px 20px}
+.chart .legend span {color:var(--RUNNING)}
+.chart .legend span+span {color:var(--PASS)}
+.chart .legend span:before {display:inline-block;content:"";border-top:2px dashed currentColor;width:16px;margin-right:6px;vertical-align:middle}
+.chart .legend span+span:before {border-top-style:solid}
+.chart>svg {height:165px;width:100%;cursor:crosshair;overflow:visible}
+.chart input {display:block;width:100%;margin:10px 0 0;accent-color:var(--accent);padding:0;cursor:pointer}
+.chart input:focus-visible {outline:2px solid var(--RUNNING)}
+.performance tbody th {color:var(--ink);background:none}
+@media(max-width:740px) {
+  .workload {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .workload>div {padding:14px}
+  .workload>div:first-child {grid-column:1/-1;border-bottom:1px solid var(--line)}
+  .workload>div:nth-child(2) {border-left:none}
+  .workload b {font-size:15px}
+  .chart {padding:16px}
+  .chart .legend {gap:6px 12px}
+  .performance td,.performance th {padding:12px 10px;font-size:12px}
+}
