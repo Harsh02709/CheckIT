@@ -37,12 +37,13 @@ def typed_site(root):
     if run["status"] != "PASS" or build["status"] != "PASS" or len(journeys) != 1:
         raise RuntimeError("Expected a successful TypeScript build and one browser journey")
     digests = dict(re.findall(r"(baseline|candidate) SHA-256 ([0-9a-f]{64})\b", build["message"]))
-    if len(digests) != 2 or digests["baseline"] != digests["candidate"]:
+    if len(digests) != 2 or digests != build["outputDigests"] or digests["baseline"] != digests["candidate"]:
         raise RuntimeError("Identical TypeScript inputs should have matching build digests")
     expected_total = plan["journey"]["steps"][-1]["text"]
     for side in ("baseline", "candidate"):
         evidence = journeys[0][side]
         if (evidence.get("compiledScriptLoaded") is not True or
+                evidence.get("executedSha256") != digests[side] or
                 evidence["steps"][-1]["actual"] != expected_total):
             raise RuntimeError(f"Missing {side} compiled script or rental total")
 

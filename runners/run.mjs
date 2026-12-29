@@ -10,8 +10,8 @@ const summarizeError = error => String(error.message ?? 'Runner failed')
 
 async function stage(name, action) {
   const start = performance.now();
-  const log = (status, message, evidence) => emit({
-    stage: { name, status, durationMs: Math.round(performance.now() - start), message, evidence },
+  const log = (status, message, evidence, outputDigests) => emit({
+    stage: { name, status, durationMs: Math.round(performance.now() - start), message, evidence, outputDigests },
   });
   log('RUNNING', 'Started ' + name.toLowerCase());
   try {
@@ -19,7 +19,7 @@ async function stage(name, action) {
       log('SKIPPED', 'Not applicable to this plan');
       return;
     }
-    const { value, message, checks, metrics } = await action();
+    const { value, message, checks, metrics, outputDigests } = await action();
     if (checks) {
       const fails = checks.filter(c => c.status === 'FAIL');
       const inconclusive = checks.filter(c => c.status === 'INCONCLUSIVE');
@@ -27,7 +27,7 @@ async function stage(name, action) {
       log(status, `${checks.length} check(s) · ${fails.length} failed · ${inconclusive.length} inconclusive`, { checks, metrics });
       return checks;
     }
-    log('PASS', message);
+    log('PASS', message, undefined, outputDigests);
     return value;
   } catch (error) {
     log('ERROR', summarizeError(error));
@@ -51,16 +51,16 @@ async function run(servers) {
   });
   if (plan.build === 'typescript') {
     await stage('Build', async () => {
-      const outputs = [];
+      const outputDigests = {};
       for (const [i, side] of ['baseline', 'candidate'].entries()) {
         try {
-          const digest = await inputs.sources[i].buildTypeScript();
-          outputs.push(side + ' SHA-256 ' + digest);
+          outputDigests[side] = await inputs.sources[i].buildTypeScript();
         } catch (error) {
           throw new Error(side + ' build failed. ' + error.message);
         }
       }
-      return { message: 'Transformed app.ts to app.js · ' + outputs.join(' · ') };
+      const outputs = Object.entries(outputDigests).map(([side, hash]) => side + ' SHA-256 ' + hash);
+      return { outputDigests, message: 'Stripped types from app.ts to app.js · ' + outputs.join(' · ') };
     });
   }
   const bearer = jobCredential(plan, Boolean(inputs.urls));

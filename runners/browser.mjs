@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -98,21 +99,30 @@ async function visit(browser, origin, plan, viewport, zipPath) {
     if (msg.type() === 'error') record('Console: ' + msg.text());
   });
   page.on('requestfailed', r => record('Failed request: ' + r.failure()?.errorText));
-  let compiledScriptLoaded = false;
+  const scripts = new Set();
   page.on('response', response => {
     if (plan.build === 'typescript' && response.ok() &&
         response.request().resourceType() === 'script' && new URL(response.url()).pathname === '/app.js' &&
-        new URL(response.url()).origin === origin) compiledScriptLoaded = true;
+        new URL(response.url()).origin === origin) scripts.add(response.url());
     if (response.status() >= 400) record('Request returned HTTP ' + response.status());
   });
+  // A preload can produce HTTP 200 without running the module. Match actual
+  // execution to the response URL, and retain only the hash of Chromium's source.
+  if (plan.build === 'typescript') await page.coverage.startJSCoverage({ resetOnNavigation: false });
   await context.tracing.start({ snapshots: true, screenshots: false, sources: false });
   const steps = await perform(page, plan.journey, origin, errors);
   const screenshot = await page.screenshot({ animations: 'disabled', timeout: 4000 });
   await context.tracing.stop({ path: zipPath });
   const behavior = { steps };
   if (plan.build === 'typescript') {
-    behavior.compiledScriptLoaded = compiledScriptLoaded;
-    if (!compiledScriptLoaded) record('Journey did not load the compiled /app.js script');
+    const coverage = await page.coverage.stopJSCoverage();
+    const executed = coverage.find(entry => scripts.has(entry.url) &&
+      entry.functions.some(fn => fn.ranges.some(range => range.count > 0)));
+    behavior.compiledScriptLoaded = scripts.size > 0;
+    if (!scripts.size) record('Journey did not load the compiled /app.js script');
+    else if (!executed) record('Journey did not execute the compiled /app.js script');
+    else if (typeof executed.source !== 'string') throw new Error('Compiled script coverage unavailable');
+    else behavior.executedSha256 = createHash('sha256').update(executed.source).digest('hex');
   }
   behavior.errors = [...errors];
   return { page, behavior, screenshot, trace: await traceData(zipPath) };

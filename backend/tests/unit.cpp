@@ -274,11 +274,25 @@ void browser_evidence() {
   rejects([&] { decision(typed); });
   stage(typed, {{"name", "Build"}, {"status", "PASS"}, {"durationMs", 1}});
   rejects([&] { decision(typed); });
+  auto &digests = typed["stages"].back()["outputDigests"];
+  digests = {{"baseline", std::string(64, 'a')}, {"candidate", std::string(64, 'b')}};
   for (auto &item : typed["checks"])
     if (item["category"] == "browser")
-      for (auto side : {"baseline", "candidate"})
+      for (auto side : {"baseline", "candidate"}) {
         item[side]["compiledScriptLoaded"] = true;
+        item[side]["executedSha256"] = digests[side];
+      }
   expect(decision(typed) == "PASS", "Compiled scripts at both viewports");
+  auto &observed = check(typed, "browser")["candidate"]["executedSha256"];
+  observed = digests["baseline"];
+  rejects([&] { decision(typed); });
+  observed = digests["candidate"];
+  auto malformed = typed;
+  malformed["stages"].back()["outputDigests"]["baseline"] = std::string(64, 'z');
+  rejects([&] { decision(malformed); });
+  check(typed, "browser")["candidate"].erase("executedSha256");
+  rejects([&] { decision(typed); });
+  check(typed, "browser")["candidate"]["executedSha256"] = digests["candidate"];
   check(typed, "browser")["candidate"]["compiledScriptLoaded"] = false;
   rejects([&] { decision(typed); });
 

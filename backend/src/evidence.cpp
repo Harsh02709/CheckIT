@@ -122,7 +122,8 @@ void verifyVisual(const Json &item, const Json &plan, size_t index) {
           "visual finding");
 }
 
-void verifyObservation(const Json &item, const Json &run, size_t index) {
+void verifyObservation(const Json &item, const Json &run, size_t index,
+                       const Json *outputs) {
   const auto &plan = run.at("manifest");
   auto category = item.at("category");
   if (category == "visual")
@@ -142,9 +143,10 @@ void verifyObservation(const Json &item, const Json &run, size_t index) {
       auto &trace = item.at("traces").at(side).get_ref<const std::string &>();
       require(artifact::trace(trace), "browser trace archive");
       verifyJourney(obs, plan.at("journey").at("steps"));
-      if (plan.contains("build") && obs.at("errors").empty())
-        require(obs.at("compiledScriptLoaded") == true,
-                "compiled browser script");
+      if (outputs && (obs.at("errors").empty() || obs.contains("executedSha256")))
+        require(obs.at("compiledScriptLoaded") == true &&
+                    obs.at("executedSha256") == outputs->at(side),
+                "executed script does not match build output");
     } else if (category == "accessibility")
       verifyAccessibility(obs);
     if (!obs.at("errors").empty())
@@ -228,6 +230,7 @@ std::string decision(const Json &run) {
   std::set<std::string> required = {"Ingestion", "Configuration", "Preparation",
                                     "Readiness", "Performance",   "Evidence"};
   auto pending = expected(run, required);
+  const Json *outputs = nullptr;
   for (auto &s : run.at("stages")) {
     auto name = s.at("name").get<std::string>();
     auto status = s.at("status");
@@ -235,6 +238,16 @@ std::string decision(const Json &run) {
             name + " duration");
     if (status == "SKIPPED")
       continue;
+    if (name == "Build") {
+      require(required.contains(name) && status == "PASS", "website build");
+      outputs = &s.at("outputDigests");
+      for (auto side : {"baseline", "candidate"}) {
+        auto &hash = outputs->at(side).get_ref<const std::string &>();
+        require(hash.size() == 64 &&
+                    hash.find_first_not_of("0123456789abcdef") == std::string::npos,
+                "build output SHA-256");
+      }
+    }
     require(status == "PASS" || status == "FAIL" || status == "INCONCLUSIVE",
             name + " completion");
     if (status == "INCONCLUSIVE")
@@ -262,7 +275,7 @@ std::string decision(const Json &run) {
     }
     require(status == "PASS" || status == "FAIL" || status == "INCONCLUSIVE",
             "check status");
-    verifyObservation(item, run, index);
+    verifyObservation(item, run, index, outputs);
     if (category == "performance" &&
         !verifyMetrics(run.at("metrics"), plan.at("performance"), item))
       incomplete = true;

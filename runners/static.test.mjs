@@ -175,10 +175,35 @@ test('compiled module drives the reviewed rental journey in Chromium', async t =
   for (const side of [behavior.baseline, behavior.candidate]) {
     assert.deepEqual(side.errors, []);
     assert.equal(side.compiledScriptLoaded, true);
+    assert.equal(side.executedSha256, digests[0]);
     assert.equal(side.steps.at(-1).actual, '2 kayaks · $48 total');
   }
   const [audit] = await session.accessibility();
   assert.deepEqual(audit.baseline.errors, []);
   assert.equal(audit.status, 'PASS');
   assert.equal(session.visual(typed.maxChangedPercent)[0].changedPixels, 0);
+});
+
+test('a script preload alone cannot pass an otherwise identical journey', async t => {
+  const sites = [];
+  for (const tag of ['<script type="module" src="/app.js"></script>', '<link rel="modulepreload" href="/app.js">']) {
+    const root = await directory(t);
+    await writeFile(join(root, 'index.html'), '<!doctype html>' + tag + '<h1>Welcome</h1>');
+    await writeFile(join(root, 'app.ts'), 'document.title = "Example" as string;');
+    const site = await staticSite(root);
+    await site.buildTypeScript();
+    sites.push(site);
+  }
+  const origins = await serve(t, sites);
+  const session = new BrowserSession();
+  t.after(() => session.close());
+  const [result] = await session.journeys({
+    ...plan, build: 'typescript', viewports: [plan.viewports[0]],
+    journey: { name: 'Heading', path: '/', steps: [{ selector: 'h1', text: 'Welcome' }] },
+  }, origins);
+  assert.deepEqual(result.baseline.errors, []);
+  assert.equal(result.candidate.compiledScriptLoaded, true);
+  assert.equal(result.candidate.executedSha256, undefined);
+  assert.deepEqual(result.candidate.errors, ['Journey did not execute the compiled /app.js script']);
+  assert.equal(result.status, 'FAIL');
 });
