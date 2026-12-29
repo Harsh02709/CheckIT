@@ -37,6 +37,9 @@ async function inspect(origin, test, timeout, bearer) {
   const { status, contentType, text } = response;
   const errors = [];
   if (status !== test.status) errors.push(`HTTP ${status} instead of ${test.status}`);
+  // Decoding a malformed string with replacement characters can turn it into
+  // valid JSON and even match an exact-body assertion.
+  if (!response.utf8) return { status, errors: [...errors, 'Expected UTF-8 JSON'] };
   let body;
   try {
     body = JSON.parse(text);

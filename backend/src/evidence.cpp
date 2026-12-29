@@ -173,33 +173,57 @@ void verifyObservation(const Json &item, const Json &run, size_t index,
   }
 }
 
-// Recompute nearest-rank p95 and the budget independently of the worker.
+// Check the original JSON value before narrowing it to the workload counter.
+int sampleCount(const Json &value) {
+  require(value.is_number_integer() && value >= 0 && value.get<uint64_t>() <= 120,
+          "sample count outside workload limits");
+  return value.get<int>();
+}
+
+// Recompute all reported statistics independently of the worker.
 // Missing samples cannot authorize release. Contradictory reports are errors.
 bool verifyMetrics(const Json &metrics, const Json &plan, const Json &check) {
   bool complete = true;
   for (auto side : {"baseline", "candidate"}) {
     auto &m = metrics.at(side);
-    require(m.at("count").is_number_integer() &&
-                m.at("errors").is_number_integer(),
-            "integer sample counts");
-    auto n = m.at("count").get<int>(), errors = m.at("errors").get<int>();
-    require(n >= 0 && n <= 120 && errors >= 0 && errors <= n &&
-                m.at("samples").is_array(),
+    auto n = sampleCount(m.at("count"));
+    auto errors = sampleCount(m.at("errors"));
+    require(n <= plan.at("count") && errors <= n && m.at("samples").is_array() &&
+                m.at("samples").size() <= 120,
             "sample counts");
-    for (auto &value : m.at("samples"))
+    for (auto &value : m.at("samples")) {
       require(value.is_number() && value >= 0, "latency sample");
-    if (n != plan.at("count") || n < 20 ||
-        m.at("samples").size() != static_cast<size_t>(n) ||
-        !m.at("p95").is_number()) {
+      const auto ms = value.get<double>();
+      require(std::isfinite(ms) && std::round(ms * 1000) / 1000 == ms,
+              "latency precision");
+    }
+    require(n ? m.at("errorPercent") == 100.0 * errors / n
+              : m.at("errorPercent").is_null(), "error percentage");
+    for (auto field : {"count", "errors"})
+      require(check.at(side).at(field) == m.at(field), "performance summary");
+    if (m.at("samples").size() != static_cast<size_t>(n)) {
       complete = false;
       continue;
     }
     auto sorted = m.at("samples").get<std::vector<double>>();
     std::sort(sorted.begin(), sorted.end());
-    require(m.at("p95") == sorted[(n * 95 + 99) / 100 - 1],
-            "p95 does not match samples");
-    for (auto field : {"count", "errors", "p95"})
-      require(check.at(side).at(field) == m.at(field), "performance summary");
+    auto percentile = [&](const char *field, int rank, int minimum) {
+      auto &reported = m.at(field);
+      if (n < minimum)
+        require(reported.is_null(), "insufficient samples for percentile");
+      else if (reported.is_null())
+        complete = false;
+      else
+        require(reported == sorted[(n * rank + 99) / 100 - 1],
+                std::string(field) + " does not match samples");
+    };
+    percentile("p50", 50, 2);
+    percentile("p95", 95, 20);
+    percentile("p99", 99, 100);
+    if (!m.at("p95").is_null())
+      require(check.at(side).at("p95") == m.at("p95"), "performance summary");
+    if (n != plan.at("count") || n < 20)
+      complete = false;
   }
   if (!complete)
     return false;

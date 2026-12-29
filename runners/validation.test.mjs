@@ -93,6 +93,22 @@ for (const scenario of ['control', 'regression']) {
   });
 }
 
+test('invalid UTF-8 cannot satisfy an exact JSON string assertion', async t => {
+  const servers = [];
+  t.after(() => servers.forEach(s => s.close()));
+  const sources = [Buffer.from('"�"'), Buffer.from([34, 255, 34])].map(bytes => ({
+    handler: (_, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(bytes),
+  }));
+  const origins = await prepare({ sources }, servers);
+  const plan = { tests: [{ name: 'Text', path: '/', status: 200, body: '�' }] };
+  const [check] = await functional(plan, origins);
+  assert.equal(check.status, 'FAIL');
+  assert.deepEqual(check.candidate.errors, ['Expected UTF-8 JSON']);
+  assert.equal(check.candidate.body, undefined);
+  assert.equal(check.baseline.body, '�');
+  assert.equal((await functional(plan, origins.toReversed()))[0].status, 'INCONCLUSIVE');
+});
+
 test('insufficient workload and broken baseline cannot pass', () => {
   const clean = { errors: [] };
   const broken = { errors: ['bad precondition'] };

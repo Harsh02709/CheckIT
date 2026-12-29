@@ -1,4 +1,5 @@
 import { Agent, createServer, get } from 'node:http';
+import { isUtf8 } from 'node:buffer';
 import { once } from 'node:events';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -102,12 +103,13 @@ export function request(origin, path, timeoutMs, bearer) {
         }
       });
       res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
+        const data = Buffer.concat(chunks);
+        const text = data.toString('utf8');
         if (bearer && text.includes(bearer)) {
           reject(new Error('Response echoed a disposable credential. Evidence discarded.'));
           return;
         }
-        resolve({ status: res.statusCode, contentType: res.headers['content-type'] ?? '', text });
+        resolve({ status: res.statusCode, contentType: res.headers['content-type'] ?? '', text, utf8: isUtf8(data) });
       });
     });
     req.on('error', reject);

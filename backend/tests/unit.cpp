@@ -118,8 +118,9 @@ void scorecard() {
   for (auto side : {"baseline", "candidate"})
     job["metrics"][side] = {{"count", 20},
                             {"errors", 0},
+                            {"errorPercent", 0},
                             {"samples", std::vector<int>(20, 1)},
-                            {"p95", 1}};
+                            {"p50", 1}, {"p95", 1}, {"p99", nullptr}};
   for (auto side : {"baseline", "candidate"}) {
     job["checks"][0][side] = {
         {"status", 200}, {"body", Json::object()}, {"errors", Json::array()},
@@ -129,10 +130,38 @@ void scorecard() {
   expect(decision(job) == "PASS", "Complete evidence");
   apiAssertions(job);
   auto broken = job;
+  for (auto field : {"count", "errors", "p50", "p99", "errorPercent"}) {
+    broken = job;
+    auto &value = broken["metrics"]["candidate"][field];
+    value = 2;
+    if (std::string(field) == "count" || std::string(field) == "errors") {
+      value = (1ULL << 32) + job["metrics"]["candidate"][field].get<int>();
+      broken["checks"][1]["candidate"][field] = value;
+    }
+    rejects([&] { decision(broken); });
+  }
+  broken = job;
+  broken["metrics"]["candidate"]["samples"][0] = 1.0001;
+  rejects([&] { decision(broken); });
+  broken = job;
+  broken["manifest"]["performance"]["count"] = 100;
+  for (auto side : {"baseline", "candidate"}) {
+    auto &m = broken["metrics"][side];
+    m.update({{"count", 100}, {"p50", 50}, {"p95", 95}, {"p99", 99}});
+    m["samples"] = Json::array();
+    for (int i = 100; i; --i)
+      m["samples"].push_back(i);
+    broken["checks"][1][side].update({{"count", 100}, {"p95", 95}});
+  }
+  expect(decision(broken) == "PASS", "All percentiles on 100 samples");
+  broken["metrics"]["candidate"]["p99"] = 100;
+  rejects([&] { decision(broken); });
+  broken = job;
   broken["manifest"]["performance"]["maxP95IncreaseMs"] = 0.1;
   for (auto side : {"baseline", "candidate"}) {
     double ms = std::string(side) == "baseline" ? 20.0 : 20.1;
     broken["metrics"][side]["samples"] = std::vector<double>(20, ms);
+    broken["metrics"][side]["p50"] = ms;
     broken["metrics"][side]["p95"] = ms;
     broken["checks"][1][side]["p95"] = ms;
   }
