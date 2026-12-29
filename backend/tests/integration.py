@@ -225,6 +225,30 @@ class ControllerTest(unittest.TestCase):
         self.assertEqual(recovered["stages"][-1]["status"], "ERROR")
         self.assertNotIn("metrics", recovered)
 
+    @unittest.skipIf(os.geteuid() == 0, "Root can write to a read-only directory")
+    def test_submission_and_fallback_write_failure(self):
+        self.start()
+        jobs = Path(self.state) / "jobs"
+        db = sqlite3.connect(Path(self.state) / "runs.sqlite")
+        self.addCleanup(db.close)
+        db.execute("""CREATE TRIGGER reject_error BEFORE UPDATE OF body ON runs
+            WHEN json_extract(NEW.body, '$.status') = 'ERROR'
+            BEGIN SELECT RAISE(ABORT, 'write unavailable'); END""")
+        jobs.chmod(0o500)
+        try:
+            self.assertIn("restart", self.api("/runs", BASE, 503)["error"])
+            self.api("/health", code=503)
+            self.api("/runs", BASE, 503)
+        finally:
+            jobs.chmod(0o700)
+        self.stop()
+        db.execute("DROP TRIGGER reject_error")
+        self.start()
+        [record] = self.api("/runs")
+        self.assertEqual(record["status"], "ERROR")
+        self.assertEqual(record["stages"], [])
+        self.assertFalse(list(jobs.iterdir()))
+
     def test_worker_storage_failure(self):
         self.start()
         database = Path(self.state) / "runs.sqlite"

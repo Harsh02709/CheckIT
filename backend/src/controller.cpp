@@ -160,9 +160,18 @@ Json Controller::submit(Json req, const Upload &files) {
     queue.push_back(n);
   } catch (...) {
     interrupt(job, "ERROR", "Could not store job input");
-    db.save(job);
-    if (created)
-      fs::remove_all(dir);
+    try {
+      db.save(job);
+      if (created)
+        fs::remove_all(dir);
+    } catch (const std::exception &e) {
+      // Preserve the owning record and stop admission before retention can
+      // evict an input directory that requires recovery.
+      failure = "Could not finalize rejected input. Check local storage and restart.";
+      log({{"event", "submission_failed"}, {"id", n}, {"message", e.what()}});
+      ready.notify_all();
+      throw Problem(503, failure);
+    }
     throw;
   }
   ready.notify_all();

@@ -392,6 +392,13 @@ void storage() {
     item["status"] = "RUNNING";
     stage(item, {{"status", "RUNNING"}, {"name", "Preparation"}});
     db.add(item);
+    item["stages"] = Json::array();
+    item["kind"] = "web";
+    item["scenario"] = "zip";
+    item["manifest"] = {{"build", "typescript"}};
+    stage(item, {{"status", "PASS"}, {"name", "Configuration"}});
+    stage(item, {{"status", "RUNNING"}, {"name", "Build"}});
+    db.add(item);
     expect(db.list().size() == 20, "Retention bound");
     rejects([&] { db.get(1); });
   }
@@ -400,6 +407,12 @@ void storage() {
     auto job = db.get(26);
     expect(job["status"] == "ERROR" && job["stages"][0]["status"] == "ERROR",
            "Interrupted preparation");
+    auto building = db.get(27);
+    expect(building["status"] == "ERROR" &&
+               building["stages"][0]["status"] == "PASS" &&
+               building["stages"][1]["status"] == "ERROR" &&
+               !building["stages"][1].contains("outputDigests"),
+           "Interrupted build must not imply compiled outputs");
     expect(db.get(25)["status"] == "PASS", "Terminal result must survive");
   }
   fs::remove_all(dir);
