@@ -3,6 +3,7 @@ import { ArrowUpRight, Info } from 'lucide-react'
 import { active, duration, formatDate, kinds, label, tally } from './data'
 import { Status, Empty } from './ui'
 import { compareHistory, historyOptions, measured, suggestedRun } from './history.js'
+import { evidencePath } from './observations'
 import './history.css'
 
 function RunCard({run, title}) {
@@ -30,9 +31,12 @@ function Explanation({reason, differences}) {
   </div>
 }
 
-function Outcome({check}) {
+function Outcome({check,run}) {
   return <td>
-    <Status status={check.status}/>
+    <a className="evidence-link" href={evidencePath(run,check)}
+      aria-label={'Open '+check.name+' · '+check.status+' in run #'+run.id}>
+      <Status status={check.status}/>
+    </a>
     {check.status !== 'PASS' && <small>{check.message}</small>}
   </td>
 }
@@ -55,7 +59,7 @@ function Outcomes({rows, changed, selected, current}) {
           <tbody>{rows.filter(row=>!onlyChanges || row.changed).map(({key,before,after,changed})=>
             <tr key={key} className={changed?'changed':''}>
               <th scope="row">{after.name}<small>{after.category}{Number.isInteger(after.index) && after.category!=='performance' && ' #'+(after.index+1)} · {after.blocking?'Required':'Advisory'}</small></th>
-              <Outcome check={before}/><Outcome check={after}/>
+              <Outcome check={before} run={selected}/><Outcome check={after} run={current}/>
             </tr>)}</tbody>
         </table>}
     </div>

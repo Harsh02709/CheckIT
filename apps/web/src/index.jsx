@@ -81,7 +81,7 @@ function App() {
     localStorage.theme = theme
   }, [theme])
   if (__STATIC__ && route === 'home') return <Landing/>
-  const [page,id,tab] = route.split('/')
+  const [page,id,tab,target] = route.split('/')
   const run = runs?.find(r => String(r.id) === id)
   const title = nav.find(([key]) => key === page)?.[1] || 'Run detail'
   const switchTheme = () => choose(theme === 'dark' ? 'light' : 'dark')
@@ -117,7 +117,7 @@ function App() {
         {__STATIC__ && <div className="demo"><Archive/><span>Demo mode · Recorded runs only. Live comparisons require the local app.</span><a href={guide}>Setup guide ↗</a></div>}
         <Alert>{error && <span>{error} <button onClick={refresh}>Retry</button></span>}</Alert>
         {!runs ? (!error && <Empty>Loading workspace…</Empty>) :
-          page === 'run' ? (run ? <Detail key={id} run={run} tab={tab} refresh={refresh} runs={runs} writable={health?.ok}/> : <Empty>Run unavailable. <a href="#/history">Open history</a></Empty>) :
+          page === 'run' ? (run ? <Detail key={id} run={run} tab={tab} target={target} refresh={refresh} runs={runs} writable={health?.ok}/> : <Empty>Run unavailable. <a href="#/history">Open history</a></Empty>) :
           page === 'new' && !__STATIC__ ? <Wizard health={health} refresh={refresh}/> :
           page === 'settings' || page === 'new' ? <>
             <Title title="Settings" subtitle="Workspace and display preferences"/>

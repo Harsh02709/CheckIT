@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, Search } from 'lucide-react'
 import Measurements from './performance.jsx'
 import { Status, Empty } from './ui'
 import { changes } from './diff'
 import { screenshot, trace } from './report'
+import { expectation } from './observations'
+import './evidence.css'
 
 const variants = ['baseline','candidate']
 function Observation({check,version}) {
@@ -19,11 +21,17 @@ function Observation({check,version}) {
   </div>
 }
 function FieldsChanged({check}) {
-  const diff=changes(check.baseline,check.candidate,51)
+  const diff=changes(check.baseline,check.candidate,51,true)
   return <div className="fields">
     {diff.length ? <>
       <h3>Changed fields{diff.length>50?' · first 50 only':''}</h3>
-      {diff.slice(0,50).map(({path,message})=><div key={path} className="row"><code>{path||'Response'}</code><small>{message}</small></div>)}
+      <table aria-label="Changed fields">
+        <thead><tr><th>JSON Pointer</th><th>Baseline A</th><th>Candidate B</th></tr></thead>
+        <tbody>{diff.slice(0,50).map(({path,message,before,after})=><tr key={path}>
+          <th scope="row"><code>{path||'Response'}</code><small>{message}</small></th>
+          <td><code>{before}</code></td><td><code>{after}</code></td>
+        </tr>)}</tbody>
+      </table>
     </> : <small>No field changes.</small>}
   </div>
 }
@@ -46,15 +54,28 @@ function Screenshots({check}) {
     </div> : <div className="pair">{variants.map(key=><Observation key={key} check={check} version={key}/>)}</div>}
   </>
 }
-function Evidence({check,expand}) {
-  return <details className="panel evidence" open={expand}>
-    <summary><Status status={check.status}/><b>{check.name}</b><span className="grow"/><small>{check.category} · {check.blocking?'Required':'Advisory'}</small></summary>
+function Evidence({run,check,expand,selected}) {
+  const heading=useRef(null)
+  useEffect(()=>{
+    if (!selected) return
+    heading.current.focus({preventScroll:true})
+    heading.current.scrollIntoView({block:'start'})
+  },[selected])
+  const expected = expectation(run,check)
+  return <details className={'panel evidence'+(selected?' targeted':'')} open={expand}>
+    <summary ref={heading}><Status status={check.status}/><b>{check.name}</b><span className="grow"/><small>{check.category} · {check.blocking?'Required':'Advisory'}</small></summary>
     <p>{check.message}</p>
+    {expected && <details className="expected">
+      <summary>Expected <code>{expected.title}</code></summary>
+      <pre>{JSON.stringify(expected.details,null,2)}</pre>
+    </details>}
     {['api','contract'].includes(check.category)&&<FieldsChanged check={check}/>}
     <Screenshots check={check}/>
   </details>
 }
-export function Explorer({checks,tab}) {
+export function Explorer({run,tab,target}) {
+  const {checks}=run
+  const selected=tab==='tests' && /^(0|[1-9]\d*)$/.test(target) ? checks[Number(target)] : null
   const [query,search]=useState('')
   const [status,select]=useState('')
   const filtered=checks.filter(c=>{
@@ -73,13 +94,15 @@ export function Explorer({checks,tab}) {
     </div>
     {tab==='visual'&&<p>Visual differences are findings for review. Select a screenshot to download the original.</p>}
     {tab==='diff'&&<p>Changed fields are listed by JSON Pointer. Required assertions determine the verdict.</p>}
-    {filtered.length ? filtered.map((check,i)=><Evidence key={check.name+i} check={check} expand={tab!=='tests'||check.status!=='PASS'}/>) : <Empty>No matching evidence.</Empty>}
+    {tab==='tests' && target!==undefined && !selected && <Empty>That evidence reference is unavailable. Showing all checks.</Empty>}
+    {filtered.length ? filtered.map(check=><Evidence key={checks.indexOf(check)} run={run} check={check}
+      selected={check===selected} expand={selected?check===selected:tab!=='tests'||check.status!=='PASS'}/>) : <Empty>No matching evidence.</Empty>}
   </>
 }
 export function Performance({run}) {
   return <>
     {run.metrics?.baseline && run.metrics?.candidate
       ? <Measurements run={run}/> : <Empty>No performance measurements available.</Empty>}
-    {run.checks.filter(c=>c.category==='performance').map((check,i)=><Evidence key={i} check={check} expand/>)}
+    {run.checks.filter(c=>c.category==='performance').map((check,i)=><Evidence key={i} run={run} check={check} expand/>)}
   </>
 }

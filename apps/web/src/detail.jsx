@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, Download, Square, CircleCheck, CircleSlash, Info } from 'lucide-react'
 import { read, post, active, duration, formatDate, kinds, label, tally } from './data'
 import { download } from './report'
+import { evidencePath, referenced } from './observations'
 import { coverage } from './coverage'
 import { Alert, Title, Status, Empty } from './ui'
 import HistoryComparison from './history.jsx'
@@ -31,7 +32,7 @@ function Score({run}) {
       ? <details className="coverage" key={title} open><summary>{title} · {items.length}</summary>
         <ul>{items.map((name,i)=><li key={i}>{name}</li>)}</ul></details>
       : null)}
-    {[...blockers,...advisory].map((c,i)=><p key={i}><b>{c.name}</b> · {c.blocking?'Required':'Advisory'}<br/>{c.message}</p>)}
+    {[...blockers,...advisory].map((c,i)=><p key={i}><a className="evidence-link" href={evidencePath(run,c)}><b>{c.name}</b></a> · {c.blocking?'Required':'Advisory'}<br/>{c.message}</p>)}
   </div>
 }
 
@@ -43,11 +44,15 @@ function Summary({run}) {
       {run.stages?.length ? run.stages.map((s,i)=><div key={i}>
         <div className="row"><Status status={s.status}/><b>{s.name}</b><span className="grow"/><code>{s.status==='RUNNING'?'…':duration(s.durationMs)}</code></div>
         {s.message && <p>{s.message}</p>}
+        {!active(run) && referenced(run,s).map((check,j)=>
+          <a key={j} className="stage-link evidence-link" href={evidencePath(run,check)}>
+            <span className={check.status}>{check.status}</span> {check.name}
+          </a>)}
       </div>) : <Empty>{active(run)?'Waiting for stage updates…':'No stages recorded.'}</Empty>}
     </section>
   </div>
 }
-export default function Detail({run,tab='summary',refresh,runs,writable}) {
+export default function Detail({run,tab='summary',target,refresh,runs,writable}) {
   const [full,show]=useState(null)
   const [error,warn]=useState('')
   const [retry,reload]=useState(0)
@@ -83,9 +88,9 @@ export default function Detail({run,tab='summary',refresh,runs,writable}) {
         <div className="toolbar"><h2>Release report</h2><span className="grow"/>{['html','json'].map(format=>
           <button key={format} className="btn" onClick={()=>download(current,format)}><Download/>{format.toUpperCase()}</button>)}</div>
         <Score run={current}/>
-        <Explorer tab="report" checks={current.checks}/>
+        <Explorer tab="report" run={current}/>
       </> :
       tab==='performance' ? <Performance run={current}/> :
-      <Explorer key={tab} tab={tab} checks={current.checks}/>}
+      <Explorer key={tab+'/'+target} tab={tab} target={target} run={current}/>}
   </>
 }

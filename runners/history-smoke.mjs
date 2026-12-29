@@ -21,6 +21,14 @@ export async function checkHistory(page, url) {
     await outcomes.waitFor({state: 'detached'});
     await chooser.selectOption(String(prior));
     await outcomes.waitFor();
+    const evidence = outcomes.locator('tbody tr').first().getByRole('link').first();
+    const href = await evidence.getAttribute('href');
+    assert.equal(href, '#/run/'+prior+'/tests/0');
+    await evidence.click();
+    await page.locator('.targeted[open]').waitFor();
+    assert.equal(new URL(page.url()).hash,href);
+    assert.equal(await page.locator('.evidence[open]').count(),1);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   await page.setViewportSize(viewport);
 }
