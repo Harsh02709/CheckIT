@@ -47,6 +47,14 @@ def compare(binary, work, sources, manifest, expected):
     for name in ("Import configuration", "Source intake", "Archive extraction", "Isolated startup"):
         if stages.get(name) != "PASS":
             raise RuntimeError(f"Import stage {name} failed: {stages}")
+    events = {s["name"]: s for s in run["stages"]}
+    for side in ("baseline", "candidate"):
+        digest = events["Source intake"]["archiveDigests"][side]
+        if f"{side} SHA-256 {digest}" not in events["Source intake"]["message"]:
+            raise RuntimeError("Archive digest does not match intake event")
+        if sources["scenario"] == "github":
+            if events["Archive extraction"]["commits"][side] != sources[side + "Ref"]:
+                raise RuntimeError("Resolved source differs from the pinned revision")
     return run
 
 

@@ -2,6 +2,7 @@
 #include "artifact.hpp"
 #include "checkit.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <set>
 
@@ -13,6 +14,29 @@ void require(bool ok, const std::string &what) {
 }
 // An index identifies the planned test or viewport, even if names coincide.
 using Coverage = std::set<std::pair<std::string, size_t>>;
+
+void verifyDigests(const Json &pair, size_t length) {
+  require(pair.is_object() && pair.size() == 2, "paired source identifiers");
+  for (auto side : {"baseline", "candidate"}) {
+    auto &hash = pair.at(side).get_ref<const std::string &>();
+    require(hash.size() == length &&
+                hash.find_first_not_of("0123456789abcdef") == std::string::npos,
+            "source identifier");
+  }
+}
+
+void verifyCommits(const Json &run, const Json &commits) {
+  verifyDigests(commits, 40);
+  for (auto side : {"baseline", "candidate"}) {
+    auto ref = run.at(std::string(side) + "Ref").get<std::string>();
+    if (ref.size() == 40 &&
+        ref.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos) {
+      std::transform(ref.begin(), ref.end(), ref.begin(),
+                     [](unsigned char c) { return std::tolower(c); });
+      require(commits.at(side) == ref, "resolved commit differs from pinned ref");
+    }
+  }
+}
 
 Coverage expected(const Json &run, std::set<std::string> &required) {
   auto &plan = run.at("manifest");
@@ -262,15 +286,14 @@ std::string decision(const Json &run) {
             name + " duration");
     if (status == "SKIPPED")
       continue;
+    if (name == "Source intake")
+      verifyDigests(s.at("archiveDigests"), 64);
+    if (name == "Archive extraction" && run.value("scenario", "") == "github")
+      verifyCommits(run, s.at("commits"));
     if (name == "Build") {
       require(required.contains(name) && status == "PASS", "website build");
       outputs = &s.at("outputDigests");
-      for (auto side : {"baseline", "candidate"}) {
-        auto &hash = outputs->at(side).get_ref<const std::string &>();
-        require(hash.size() == 64 &&
-                    hash.find_first_not_of("0123456789abcdef") == std::string::npos,
-                "build output SHA-256");
-      }
+      verifyDigests(*outputs, 64);
     }
     require(status == "PASS" || status == "FAIL" || status == "INCONCLUSIVE",
             name + " completion");

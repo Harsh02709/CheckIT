@@ -191,7 +191,7 @@ class IsolationTest(unittest.TestCase):
                                        cleanup, validate):
         archive = pack([("repo/server.mjs", "unselected"), ("repo/src/a/server.mjs", "a"),
                         ("repo/src/b/server.mjs", "b")], comment=b"a" * 40)
-        ingest.return_value = (archive, "digest")
+        ingest.return_value = (archive, "b" * 64)
         service.side_effect = lambda job, root, bearer: contextlib.nullcontext(root.name)
         with tempfile.TemporaryDirectory() as tmp:
             request = Path(tmp) / "request.json"
@@ -199,8 +199,16 @@ class IsolationTest(unittest.TestCase):
                 "scenario": "github", "kind": "api", "manifest": {},
                 "baselineRoot": "src/a", "candidateRoot": "src/b",
             }))
-            with contextlib.redirect_stdout(io.StringIO()):
+            with contextlib.redirect_stdout(io.StringIO()) as events:
                 run.run(request)
+        stages = [json.loads(line)["stage"] for line in events.getvalue().splitlines()]
+        passed = {s["name"]: s for s in stages if s["status"] == "PASS"}
+        self.assertEqual(passed["Archive extraction"]["commits"],
+                         {"baseline": "a" * 40, "candidate": "a" * 40})
+        self.assertEqual(passed["Source intake"]["archiveDigests"],
+                         {"baseline": "b" * 64, "candidate": "b" * 64})
+        self.assertTrue(all("archiveDigests" not in s and "commits" not in s
+                            for s in stages if s["status"] == "RUNNING"))
         mounted = [event.args[1].parts[-3:] for event in service.call_args_list]
         self.assertEqual(mounted, [("baseline", "src", "a"), ("candidate", "src", "b")])
         self.assertEqual(validate.call_args.args[2], ["a", "b"])

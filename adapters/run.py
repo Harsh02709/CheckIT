@@ -46,13 +46,15 @@ def check_plan(manifest, kind="api"):
 
 
 @contextmanager
-def stage(name):
+def stage(name, **metadata):
     started = time.monotonic()
 
     def emit(status, message):
         elapsed = round((time.monotonic() - started) * 1000)
-        print(json.dumps({"stage": {"name": name, "message": message,
-                                   "durationMs": elapsed, "status": status}}), flush=True)
+        event = {"name": name, "message": message, "durationMs": elapsed, "status": status}
+        if status == "PASS":
+            event.update(metadata)
+        print(json.dumps({"stage": event}), flush=True)
 
     emit("RUNNING", "")
     notes = []
@@ -100,7 +102,8 @@ def run(path):
         check_plan(request["manifest"], kind)
         notes.append(f"Validated {kind.upper()} manifest before source preparation")
 
-    with stage("Source intake") as notes:
+    archives = {}
+    with stage("Source intake", archiveDigests=archives) as notes:
         if website:
             probe(web.IMAGE)
         else:
@@ -108,6 +111,7 @@ def run(path):
         payloads = []
         for side in ["baseline", "candidate"]:
             payload, digest = ingest(request, side)
+            archives[side] = digest
             notes.append(f"{side} SHA-256 {digest}")
             payloads.append(payload)
 
@@ -116,14 +120,18 @@ def run(path):
     with tempfile.TemporaryDirectory(dir=job) as directory, ExitStack() as stack:
         root = Path(directory)
         roots = []
-        with stage("Archive extraction") as notes:
+        commits = {}
+        github = request["scenario"] == "github"
+        with stage("Archive extraction", **({"commits": commits} if github else {})) as notes:
             for source, side in zip(payloads, ("baseline", "candidate")):
                 subdir = request.get(side + "Root")
                 commit, project = extract(
-                    source, root / side, github=request["scenario"] == "github",
+                    source, root / side, github=github,
                     ref=request.get(side + "Ref", ""), subdir=subdir, kind=kind,
                 )
                 roots.append(project)
+                if github:
+                    commits[side] = commit
                 note = f"{side} {commit or 'ZIP verified'}"
                 notes.append(f"{note} /{subdir}" if subdir else note)
 

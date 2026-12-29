@@ -298,8 +298,12 @@ void browser_evidence() {
   rejects([&] { decision(typed); });
   typed["scenario"] = "zip";
   for (auto name : {"Import configuration", "Source intake", "Archive extraction",
-                    "Isolated startup"})
+                    "Isolated startup"}) {
     stage(typed, {{"name", name}, {"status", "PASS"}, {"durationMs", 1}});
+    if (std::string(name) == "Source intake")
+      typed["stages"].back()["archiveDigests"] = {
+          {"baseline", std::string(64, '1')}, {"candidate", std::string(64, '2')}};
+  }
   rejects([&] { decision(typed); });
   stage(typed, {{"name", "Build"}, {"status", "PASS"}, {"durationMs", 1}});
   rejects([&] { decision(typed); });
@@ -312,6 +316,23 @@ void browser_evidence() {
         item[side]["executedSha256"] = digests[side];
       }
   expect(decision(typed) == "PASS", "Compiled scripts at both viewports");
+  auto github = typed;
+  github["scenario"] = "github";
+  github["baselineRef"] = "stable";
+  github["candidateRef"] = std::string(40, 'B');
+  rejects([&] { decision(github); });
+  for (auto &s : github["stages"])
+    if (s["name"] == "Archive extraction")
+      s["commits"] = {{"baseline", std::string(40, 'a')},
+                      {"candidate", std::string(40, 'b')}};
+  expect(decision(github) == "PASS", "Resolved branch and pinned commit");
+  github["candidateRef"] = std::string(40, 'c');
+  rejects([&] { decision(github); });
+  github["candidateRef"] = "main";
+  for (auto &s : github["stages"])
+    if (s["name"] == "Source intake")
+      s["archiveDigests"].erase("baseline");
+  rejects([&] { decision(github); });
   auto &observed = check(typed, "browser")["candidate"]["executedSha256"];
   observed = digests["baseline"];
   rejects([&] { decision(typed); });
