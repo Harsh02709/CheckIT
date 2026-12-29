@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Braces, Plus, Trash2 } from 'lucide-react'
 import { assertions, contractResponses, maxChecks, parseAssertion, types } from './api-plan.js'
+import { useEntryFocus } from './use-entry-focus.js'
 import './api-fields.css'
 
 const string=value=>typeof value==='string' ? value : ''
@@ -61,19 +62,16 @@ function Assertions({test,index,apply,close}) {
 
 export default function ApiFields({plan,set,validate}) {
   const {tests,openapi}=plan
-  const section=useRef(null)
+  const [section,focus]=useEntryFocus()
   const [editing,edit]=useState(null)
   const replace=(index,value)=>set('tests',tests.map((old,i)=>i===index?value:old))
-  function focus(i) {
-    requestAnimationFrame(()=>section.current?.querySelectorAll('[role=group]')[i]?.querySelector('input')?.focus())
-  }
   function add() {
     set('tests',[...tests,{name:'',path:'',status:200}])
-    focus(tests.length)
+    focus(tests.length,'input')
   }
   function drop(i) {
     set('tests',tests.filter((_,index)=>index!==i))
-    focus(Math.min(i,tests.length-2))
+    focus(Math.min(i,tests.length-2),'input')
   }
   return <section className="api-checks" ref={section}>
     <h3>GET requests</h3>

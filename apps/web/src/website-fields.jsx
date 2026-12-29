@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEntryFocus } from './use-entry-focus.js'
 import { ArrowUp, ArrowDown, Plus, Trash2 } from 'lucide-react'
 import { actionOf, changeAction, maxSteps, maxViews, nextSize, sizes } from './website-plan.js'
 import './website-fields.css'
@@ -6,22 +6,6 @@ import './website-fields.css'
 const string = value => typeof value==='string' ? value : ''
 const replace = (items,index,value) => items.map((old,i)=>index===i ? value : old)
 const remove = (items,index) => items.filter((_,i)=>index!==i)
-
-function useEntryFocus() {
-  const section=useRef(null)
-  const pending=useRef(null)
-  // Focus the newly rendered row before the next keystroke can target another input.
-  useLayoutEffect(()=>{
-    if (!pending.current) return
-    const {index,selector}=pending.current
-    pending.current=null
-    section.current.querySelectorAll('[role=group]')[index]?.querySelector(selector)?.focus()
-  })
-  function focus(index,selector) {
-    pending.current={index,selector}
-  }
-  return [section,focus]
-}
 
 function ActionButton({label,disabled,onClick,icon:Icon}) {
   return <button type="button" title={label} aria-label={label} disabled={disabled} onClick={onClick}><Icon size={16}/></button>

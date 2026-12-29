@@ -1,4 +1,5 @@
 // Exercise both builds from the repository root. Use disposable state for writes.
+import { checkApiPlan } from './api-plan-smoke.mjs';
 import { checkWebsitePlan } from './website-plan-smoke.mjs';
 import { checkHistory } from './history-smoke.mjs';
 import { chromium } from 'playwright';
@@ -56,6 +57,7 @@ try {
       if(format==='JSON') assert.equal(JSON.parse(output).status,'FAIL');
       else assert.match(output,/Shop test.*FAIL/);
     }
+    await checkApiPlan(page, url);
     await checkWebsitePlan(page, url);
     // Fail only health in this browser. The run and its history still come from SQLite.
     await page.route('**/api/health', route => route.fulfill({

@@ -10,6 +10,7 @@ export async function checkApiPlan(page, url) {
   const dialog = page.getByRole('dialog', {name: /Response assertions/});
   await page.goto(url + '#/new');
   await button('HTTP API').click();
+  await page.getByLabel('Project name').fill('Inventory checks');
   await button('Configure tests').click();
   await check(1).getByLabel('Path').fill('/stock');
   await page.getByText('Missing check').waitFor();
@@ -58,4 +59,25 @@ export async function checkApiPlan(page, url) {
   await button('Form').click();
   assert.equal(await valid(), true);
   await page.setViewportSize(viewport);
+
+  // Submit the edited plan against two routes both fixture versions support.
+  await check(1).getByLabel('Path').fill('/items/43');
+  await open(1);
+  await dialog.getByLabel('Field values JSON').fill('{"id":43}');
+  await button('Apply assertions').click();
+  await check(2).getByLabel('Check 2', {exact:true}).fill('Service health');
+  await check(2).getByLabel('Path').fill('/health');
+  await open(2);
+  await dialog.getByLabel('Exact response JSON').fill('{"ok":true}');
+  await button('Apply assertions').click();
+  await page.getByLabel('Request path').fill('/health');
+  await button('Launch validation').click();
+  await page.locator('.page-title .PASS').waitFor();
+  const id = new URL(page.url()).hash.split('/')[2];
+  const response = await page.request.get(url + 'api/runs/' + id);
+  const run = await response.json();
+  assert.equal(run.status, 'PASS');
+  assert.equal(run.manifest.openapi, undefined);
+  assert.equal(run.checks.find(c => c.category === 'contract').candidate.types.id, 'integer');
+  assert.deepEqual(run.checks.find(c => c.name === 'Service health').candidate.body, {ok: true});
 }
