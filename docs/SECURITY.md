@@ -2,6 +2,8 @@
 
 CheckIT is a private workstation tool. The operator trusts the checkout, installed tools, local user account and other processes on the machine. The public viewer has no execution endpoint. Keep imported archives, application output, repository refs and manifest contents outside that trust boundary.
 
+The Windows package runs the bundled examples only. It launches its own Node executable with a restricted environment, and uses a Job Object to stop the worker and its descendants together. The Job Object manages process lifetime and provides no sandbox for uploaded applications. Extract the complete ZIP into a private directory and keep the per-user state folder private. A Linux installation, including one inside WSL 2, must pass the Linux isolation checks before accepting imports.
+
 | Risk | Controls and residual limits |
 | --- | --- |
 | A website submits local work | The controller binds IPv4 loopback. It validates Host and Origin, requires a custom header on writes and offers no cross-origin access. Local programs can still call the API. No authentication or multi-user isolation is provided. Never expose it via a tunnel or public proxy. |

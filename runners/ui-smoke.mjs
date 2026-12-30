@@ -12,6 +12,32 @@ import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
+async function checkIdentity(container) {
+  const link=container.getByRole('link', {name: '@Harsh02709', exact: true});
+  await link.waitFor({timeout: 5000});
+  assert.equal(await link.getAttribute('href'), 'https://github.com/Harsh02709');
+  assert.match(await container.innerText(), /CheckIT\s+by Harsh Khatri/);
+}
+
+async function checkLoading(browser, url) {
+  // Observe the actual initial HTML before React replaces it.
+  const page=await browser.newPage({viewport:{width:360, height:800}});
+  let resume;
+  const gate = new Promise(resolve => { resume=resolve; });
+  await page.route('**/index.js', async route => {
+    await gate;
+    await route.continue();
+  });
+  try {
+    await page.goto(url, {waitUntil:'commit'});
+    await checkIdentity(page.locator('#root>.loading-brand'));
+  } finally {
+    resume();
+  }
+  await checkIdentity(page.locator('.landing .identity'));
+  await page.close();
+}
+
 async function checkStorageFallback(browser, url) {
   for (const mode of ['blocked', 'full']) {
     const page = await browser.newPage();
@@ -67,6 +93,7 @@ try {
   const button=name=>page.getByRole('button',{name,exact:true}).first();
   await page.goto(url+(capture?'#/overview':''));
   if(live){
+    await checkIdentity(page.locator('aside .identity'));
     await link('New comparison').click();
     await page.getByLabel('Project name').fill('Shop test');
     await button('Configure tests').click();
@@ -144,6 +171,7 @@ try {
     errors.length=0;
   } else {
     if(!capture){
+      await checkLoading(browser, url);
       await checkTour(page);
       await link('View live demo').click();
     }
@@ -157,6 +185,7 @@ try {
     await imgs.nth(3).waitFor();
     assert.equal(await imgs.evaluateAll(images=>images.every(i=>i.naturalWidth>0)),true);
     await page.setViewportSize({width:390,height:844});
+    await checkIdentity(page.locator('.top>.byline'));
     await page.screenshot({path:'build/mobile.png'});
     if (!capture) await checkTour(page, true);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
