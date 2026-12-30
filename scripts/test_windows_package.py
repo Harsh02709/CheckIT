@@ -59,8 +59,13 @@ class WindowsPackage(unittest.TestCase):
             self.assertFalse((app / ".checkit").exists())
             self.verify_dashboard(exe, options)
             if os.environ.get("GITHUB_ACTIONS") == "true":
-                # Exercise Explorer-style startup on the disposable runner.
-                self.verify_dashboard(exe, options, default_launch=True)
+                # The system browser inherits LOCALAPPDATA and outlives the app.
+                # Keep its profile on the disposable runner, outside the test ZIP.
+                profile = Path(os.environ["LOCALAPPDATA"])
+                self.assertFalse((profile / "CheckIT").exists(), "Expected a clean runner profile")
+                launch_env = dict(env, LOCALAPPDATA=str(profile))
+                self.verify_dashboard(exe, dict(options, env=launch_env), default_launch=True)
+                self.assertTrue((profile / "CheckIT" / "runs.sqlite").is_file())
 
     def verify_dashboard(self, exe, options, default_launch=False):
         port = 3000
@@ -95,7 +100,8 @@ class WindowsPackage(unittest.TestCase):
                 self.assertTrue(health["ok"])
                 self.assertEqual(health["platform"], "windows")
                 self.assertFalse(health["imports"] or health["webImports"])
-                self.assertEqual([job["status"] for job in json.loads(get("/api/runs"))], ["FAIL", "PASS"])
+                expected = [] if default_launch else ["FAIL", "PASS"]
+                self.assertEqual([job["status"] for job in json.loads(get("/api/runs"))], expected)
                 self.assertIn(b"CheckIT", get("/"))
                 self.assertGreater(len(get("/index.js")), 1024)
             finally:
