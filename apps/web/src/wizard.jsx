@@ -129,7 +129,10 @@ export default function Wizard({ health, refresh }) {
               <Icon/><span>{text}<small>{description}</small></span>
             </button>)}</div>
           {!allowed && <details className="import-help"><summary>Why are imports unavailable?</summary>
-            <p>Imports need local Docker isolation. {blocked || 'Check the controller in Settings.'} <a href={repo+'/blob/main/docs/IMPORTS.md'}>Setup guide ↗</a></p>
+            {health?.platform==='windows' ?
+              <p>This Windows app runs the examples. To compare your own projects, use the Linux app with Docker.
+                {' '}<a href={repo+'/blob/main/docs/WINDOWS.md#test-your-own-projects-from-windows'}>WSL 2 setup ↗</a></p> :
+              <p>Imports need local Docker isolation. {blocked || 'Check the controller in Settings.'} <a href={repo+'/blob/main/docs/IMPORTS.md'}>Setup guide ↗</a></p>}
           </details>}
         </div>
         {custom && <p>{website

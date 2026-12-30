@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { PanelsTopLeft, History, Settings2, BookOpen, Command, Search, Sun, Moon, Plus, X, Menu, ChevronRight, HardDrive, Layers3, Archive } from 'lucide-react'
 import { Alert, Empty, Title, Landing, Install, Kind, Status } from './ui'
 import { Brand, Byline, Loading } from './identity'
-import { guide, matches, read, active } from './data'
+import { guide, matches, read, active, repo } from './data'
 import Overview from './overview'
 import Tour from './tour'
 import Detail from './detail'
@@ -150,8 +150,10 @@ function App() {
               {temporaryTheme && <p>Browser storage is unavailable. Theme changes last until reload.</p>}
               <div><b>Data source</b><span>{__STATIC__ ? 'Bundled reports' : location.origin}</span></div>
               {!__STATIC__ && !health?.ok && <p>Execution is unavailable. Saved reports remain accessible.</p>}
-              {health?.ok && <div><b>Trusted API imports</b><p>{health?.imports ? 'Enabled' : health?.importsReason || 'Disabled — start with --trusted-imports'}</p></div>}
-              {health?.ok && <div><b>Trusted website imports</b><p>{health?.webImports ? 'Enabled' : health?.webImportsReason || 'Disabled — start with --trusted-web-imports'}</p></div>}
+              {health?.platform==='windows' && <div><b>Windows app</b>
+                <a className="btn" href={repo+'/blob/main/docs/WINDOWS.md'}>Browser and import setup ↗</a></div>}
+              {health?.ok && health.platform!=='windows' && <div><b>Trusted API imports</b><p>{health?.imports ? 'Enabled' : health?.importsReason || 'Disabled — start with --trusted-imports'}</p></div>}
+              {health?.ok && health.platform!=='windows' && <div><b>Trusted website imports</b><p>{health?.webImports ? 'Enabled' : health?.webImportsReason || 'Disabled — start with --trusted-web-imports'}</p></div>}
               <div><b>Local installation</b><Install/></div>
               <div><b>About</b><Byline/></div>
             </section>

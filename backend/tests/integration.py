@@ -34,6 +34,7 @@ class ControllerTest(unittest.TestCase):
             try:
                 health = self.api("/health", code=expected)
                 if expected == 200:
+                    self.assertEqual(health["platform"], "windows" if os.name == "nt" else "linux")
                     self.assertFalse(health["imports"])
                     self.assertFalse(health["webImports"])
                 else:

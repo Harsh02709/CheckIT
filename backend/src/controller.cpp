@@ -106,7 +106,12 @@ void Controller::require_worker() const {
 Json Controller::health() const {
   std::lock_guard lock(mutex);
   require_worker();
-  return {{"ok", true},            {"imports", imports},
+#ifdef _WIN32
+  constexpr auto platform = "windows";
+#else
+  constexpr auto platform = "linux";
+#endif
+  return {{"ok", true}, {"platform", platform}, {"imports", imports},
           {"importsReason", reason}, {"webImports", web_imports},
           {"webImportsReason", web_reason},
           {"workers", 1}, {"queueLimit", 4}, {"retention", 20}};

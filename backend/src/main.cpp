@@ -12,13 +12,12 @@ int usage() {
                "  checkit serve [--port 3000]\n"
                "  checkit compare api|web control|regression\n"
                "  checkit compare --request FILE\n"
-               "Options: --state DIR\n"
+               "Options: --state DIR\n";
 #ifdef _WIN32
-               "Run without arguments to open the local dashboard.\n"
+  std::cerr << "Run without arguments to open the local dashboard.\n";
 #else
-               "Linux: --trusted-imports, --trusted-web-imports\n"
+  std::cerr << "Linux: --trusted-imports, --trusted-web-imports\n";
 #endif
-      ;
   return 2;
 }
 #ifdef _WIN32

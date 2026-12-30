@@ -34,10 +34,10 @@ class WindowsPackage(unittest.TestCase):
                 self.assertTrue((app / name).is_file(), name)
             for name in ("reports", ".git", ".env", ".checkit", "adapters", "apps/web/node_modules"):
                 self.assertFalse((app / name).exists(), name)
-            # Installing Chromium is the only download the website profile needs.
-            subprocess.run([app / "node.exe", "runners/node_modules/playwright/cli.js", "install", "chromium"],
-                           check=True, cwd=app, timeout=180)
             env = dict(os.environ, PATH=str(Path(os.environ["SystemRoot"]) / "System32"))
+            # Run the shipped double-click helper, including its final key prompt.
+            subprocess.run([os.environ["COMSPEC"], "/D", "/C", "call", "Install browser.cmd"],
+                           check=True, cwd=app, env=env, input=b"\r\n", timeout=180)
             env["LOCALAPPDATA"] = str(folder / "private profile")
             env["PLAYWRIGHT_BROWSERS_PATH"] = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or str(
                 Path(os.environ["LOCALAPPDATA"]) / "ms-playwright")
@@ -58,11 +58,16 @@ class WindowsPackage(unittest.TestCase):
             self.assertTrue((Path(env["LOCALAPPDATA"]) / "CheckIT" / "runs.sqlite").is_file())
             self.assertFalse((app / ".checkit").exists())
             self.verify_dashboard(exe, options)
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                # Exercise Explorer-style startup on the disposable runner.
+                self.verify_dashboard(exe, options, default_launch=True)
 
-    def verify_dashboard(self, exe, options):
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
+    def verify_dashboard(self, exe, options, default_launch=False):
+        port = 3000
+        if not default_launch:
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
 
         def get(path):
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
@@ -74,7 +79,8 @@ class WindowsPackage(unittest.TestCase):
             finally:
                 conn.close()
 
-        with subprocess.Popen([exe, "serve", "--port", str(port)], **options) as process:
+        command = [exe] if default_launch else [exe, "serve", "--port", str(port)]
+        with subprocess.Popen(command, **options) as process:
             try:
                 for _ in range(20):
                     if process.poll() is not None:
@@ -87,6 +93,7 @@ class WindowsPackage(unittest.TestCase):
                 else:
                     self.fail("Windows dashboard did not start")
                 self.assertTrue(health["ok"])
+                self.assertEqual(health["platform"], "windows")
                 self.assertFalse(health["imports"] or health["webImports"])
                 self.assertEqual([job["status"] for job in json.loads(get("/api/runs"))], ["FAIL", "PASS"])
                 self.assertIn(b"CheckIT", get("/"))

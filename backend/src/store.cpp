@@ -28,8 +28,8 @@ struct Statement {
   }
   void body(int col, const Json &j) {
     auto s = j.dump(-1, ' ', false, Json::error_handler_t::replace);
-    if (sqlite3_bind_text(stmt, col, s.data(), s.size(), SQLITE_TRANSIENT) !=
-        SQLITE_OK)
+    if (sqlite3_bind_text64(stmt, col, s.data(), s.size(), SQLITE_TRANSIENT,
+                            SQLITE_UTF8) != SQLITE_OK)
       throw std::runtime_error("Cannot bind report");
   }
   bool next() {
