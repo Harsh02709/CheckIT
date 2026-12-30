@@ -9,6 +9,46 @@ permissions:
   contents: read
 
 jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install locked runtime and build dashboard
+        run: |
+          npm ci --prefix runners --no-audit --no-fund
+          npm ci --prefix apps/web --no-audit --no-fund
+          npm --prefix apps/web run build
+      - name: Build native x64 controller
+        run: |
+          cmake -S . -B build -A x64
+          cmake --build build --config Release --parallel 2
+      - name: Test controller, storage, HTTP and browser comparisons
+        run: |
+          node runners/node_modules/playwright/cli.js install chromium
+          ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Package and test the portable Windows app
+        run: |
+          ./scripts/package-windows.ps1
+          python scripts/test_windows_package.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: CheckIT-windows-x86_64
+          path: |
+            build/CheckIT-windows-x86_64.zip
+            build/CheckIT-windows-x86_64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+
   validate:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -58,15 +98,42 @@ jobs:
             build/CheckIT-linux-x86_64.tar.gz.sha256
           if-no-files-found: error
           compression-level: 0
-      - name: Package the read-only site
+      - name: Stage the read-only dashboard and verified Linux download
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dashboard
+          path: build/pages/CheckIT
+          if-no-files-found: error
+          compression-level: 0
+
+  assemble:
+    needs: [validate, windows]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dashboard
+          path: build/pages/CheckIT
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: CheckIT-windows-x86_64
+          path: build/pages/CheckIT/downloads
+      - name: Verify both downloads before publishing
+        working-directory: build/pages/CheckIT/downloads
+        run: |
+          sha256sum -c CheckIT-linux-x86_64.tar.gz.sha256
+          sha256sum -c CheckIT-windows-x86_64.zip.sha256
+      - name: Package the read-only site
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: build/pages/CheckIT
 
   pages:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: validate
+    needs: assemble
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:

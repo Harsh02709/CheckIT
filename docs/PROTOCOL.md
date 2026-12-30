@@ -4,7 +4,7 @@ The controller reserves one IPv4 loopback port. A second instance requires a dif
 
 | Method and path | Response |
 | --- | --- |
-| `GET /api/health` | Worker availability, queue and retention limits, independent `imports` and `webImports` flags, `importsReason` and `webImportsReason` |
+| `GET /api/health` | Worker availability, controller `platform` (`linux` or `windows`), queue and retention limits, independent `imports` and `webImports` flags, `importsReason` and `webImportsReason` |
 | `GET /api/manifests/api` or `GET /api/manifests/web` | A version 1 plan for the selected example |
 | `POST /api/runs` | HTTP 202 and a queued run, including its numeric ID |
 | `GET /api/runs` | Summaries in newest-first order. Each check omits the paired bodies and trace data |

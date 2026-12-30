@@ -2,6 +2,8 @@
 
 CheckIT can compare two ZIPs or two refs of a public GitHub repository on a private Linux workstation. Imports are disabled by default. Only enable them for revisions you have reviewed and are authorized to run. Ordinary containers share a kernel with the host. They are unsuitable for hostile code or unreviewed pull requests.
 
+For Windows, see the [WSL 2 setup and native app limits](WINDOWS.md#test-your-own-projects-from-windows).
+
 ## API profile
 
 Each version must contain `server.mjs` at the project root. The entry point runs in Node 22 with `PORT=3000` and working directory `/app`. Listen on `127.0.0.1` or `0.0.0.0`. Use built-in modules and relative source files. Package installation, dependency directories, Dockerfiles and custom build commands are unsupported. Prepare any build output yourself before packaging it. Uploaded code cannot specify commands or override the test harness.

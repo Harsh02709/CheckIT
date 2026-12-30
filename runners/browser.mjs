@@ -180,9 +180,13 @@ export class BrowserSession {
     const executablePath = existsSync(chromium.executablePath()) ? undefined :
       (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
     try {
-      this.browser = await this.launcher.launch({
-        executablePath, timeout: 10000, env: { HOME: this.temp, PATH: process.env.PATH, LANG: 'C.UTF-8' },
-      });
+      const env = { HOME: this.temp, PATH: process.env.PATH, LANG: 'C.UTF-8' };
+      if (process.platform === 'win32') {
+        // Chromium needs system libraries and a writable private profile.
+        Object.assign(env, { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR,
+          TEMP: this.temp, TMP: this.temp, USERPROFILE: this.temp, LOCALAPPDATA: this.temp });
+      }
+      this.browser = await this.launcher.launch({ executablePath, timeout: 10000, env });
     } catch (cause) {
       throw new Error('Chromium failed to launch. Install Playwright Chromium and its system dependencies.', { cause });
     }

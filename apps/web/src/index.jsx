@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import { PanelsTopLeft, History, Settings2, BookOpen, Command, Search, Sun, Moon, Plus, X, Menu, ChevronRight, HardDrive, Layers3, Archive } from 'lucide-react'
-import { Alert, Brand, Empty, Title, Landing, Install, Kind, Status } from './ui'
-import { guide, matches, read, active } from './data'
+import { Alert, Empty, Title, Landing, Install, Kind, Status } from './ui'
+import { Brand, Byline, Loading } from './identity'
+import { guide, matches, read, active, repo } from './data'
 import Overview from './overview'
 import Tour from './tour'
 import Detail from './detail'
@@ -129,6 +130,7 @@ function App() {
     <div className="workspace">
       <header className="top">
         <button className="mobile" aria-label="Open navigation" onClick={()=>toggle(true)}><Menu/></button>
+        <Byline/>
         <a href="#/overview" className="crumb"><Layers3/>Workspace</a><ChevronRight className="crumb"/>
         <b>{title}</b>
         <div className="grow"/>
@@ -138,7 +140,7 @@ function App() {
       <main tabIndex={-1} id="main">
         {__STATIC__ && <div className="demo"><Archive/><span>Demo mode · Recorded runs only. Use the local app to run tests.</span><Tour/></div>}
         <Alert>{error && <span>{error} <button onClick={refresh}>Retry</button></span>}</Alert>
-        {!runs ? (!error && <Empty>Loading workspace…</Empty>) :
+        {!runs ? (!error && <Loading>Loading workspace…</Loading>) :
           page === 'run' ? (run ? <Detail key={id} run={run} tab={tab} target={target} refresh={refresh} runs={runs} writable={health?.ok}/> : <Empty>Run unavailable. <a href="#/history">Open history</a></Empty>) :
           page === 'new' && !__STATIC__ ? <Wizard health={health} refresh={refresh}/> :
           page === 'settings' || page === 'new' ? <>
@@ -148,9 +150,12 @@ function App() {
               {temporaryTheme && <p>Browser storage is unavailable. Theme changes last until reload.</p>}
               <div><b>Data source</b><span>{__STATIC__ ? 'Bundled reports' : location.origin}</span></div>
               {!__STATIC__ && !health?.ok && <p>Execution is unavailable. Saved reports remain accessible.</p>}
-              {health?.ok && <div><b>Trusted API imports</b><p>{health?.imports ? 'Enabled' : health?.importsReason || 'Disabled — start with --trusted-imports'}</p></div>}
-              {health?.ok && <div><b>Trusted website imports</b><p>{health?.webImports ? 'Enabled' : health?.webImportsReason || 'Disabled — start with --trusted-web-imports'}</p></div>}
+              {health?.platform==='windows' && <div><b>Windows app</b>
+                <a className="btn" href={repo+'/blob/main/docs/WINDOWS.md'}>Browser and import setup ↗</a></div>}
+              {health?.ok && health.platform!=='windows' && <div><b>Trusted API imports</b><p>{health?.imports ? 'Enabled' : health?.importsReason || 'Disabled — start with --trusted-imports'}</p></div>}
+              {health?.ok && health.platform!=='windows' && <div><b>Trusted website imports</b><p>{health?.webImports ? 'Enabled' : health?.webImportsReason || 'Disabled — start with --trusted-web-imports'}</p></div>}
               <div><b>Local installation</b><Install/></div>
+              <div><b>About</b><Byline/></div>
             </section>
           </> : <Overview key={page} runs={runs} history={page==='history'}/>}
       </main>

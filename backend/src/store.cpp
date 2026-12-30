@@ -1,10 +1,13 @@
 #include "checkit.hpp"
-#include <fcntl.h>
+#include "paths.hpp"
 #include <iostream>
 #include <sqlite3.h>
 #include <syncstream>
+#ifndef _WIN32
+#include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
+#endif
 
 namespace checkit {
 void log(const Json &event) {
@@ -25,8 +28,8 @@ struct Statement {
   }
   void body(int col, const Json &j) {
     auto s = j.dump(-1, ' ', false, Json::error_handler_t::replace);
-    if (sqlite3_bind_text(stmt, col, s.data(), s.size(), SQLITE_TRANSIENT) !=
-        SQLITE_OK)
+    if (sqlite3_bind_text64(stmt, col, s.data(), s.size(), SQLITE_TRANSIENT,
+                            SQLITE_UTF8) != SQLITE_OK)
       throw std::runtime_error("Cannot bind report");
   }
   bool next() {
@@ -51,15 +54,26 @@ void Store::exec(const char *sql) {
 }
 Store::Store(const fs::path &dir) {
   fs::create_directories(dir);
-  if (fs::is_symlink(dir))
-    throw std::runtime_error("Refusing symlink state directory");
-  lock_fd = open((dir / "lock").c_str(),
-                 O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
+  reject_link(dir);
+  const auto database = dir / "runs.sqlite";
+  reject_link(database);
   try {
+#ifdef _WIN32
+    // Deny all sharing and never follow a reparse point at the lock itself.
+    reject_link(dir / "lock");
+    for (auto name : {"runs.sqlite-journal", "runs.sqlite-wal", "runs.sqlite-shm"})
+      reject_link(dir / name);
+    lock_handle = CreateFileW((dir / "lock").c_str(), GENERIC_READ | GENERIC_WRITE,
+                              0, nullptr, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (lock_handle == INVALID_HANDLE_VALUE)
+#else
+    lock_fd = open((dir / "lock").c_str(),
+                   O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (lock_fd < 0 || flock(lock_fd, LOCK_EX | LOCK_NB))
+#endif
       throw std::runtime_error(
           "Cannot lock state directory. Stop other controllers first.");
-    if (sqlite3_open_v2((dir / "runs.sqlite").c_str(), &db,
+    if (sqlite3_open_v2(utf8(database).c_str(), &db,
                         SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE |
                             SQLITE_OPEN_NOFOLLOW,
                         nullptr) != SQLITE_OK)
@@ -81,14 +95,22 @@ Store::Store(const fs::path &dir) {
     }
   } catch (...) {
     sqlite3_close(db);
-    if (lock_fd >= 0)
-      close(lock_fd);
+    unlock();
     throw;
   }
 }
 Store::~Store() {
   sqlite3_close(db);
-  close(lock_fd);
+  unlock();
+}
+void Store::unlock() {
+#ifdef _WIN32
+  if (lock_handle && lock_handle != INVALID_HANDLE_VALUE)
+    CloseHandle(lock_handle);
+#else
+  if (lock_fd >= 0)
+    close(lock_fd);
+#endif
 }
 Json Store::get(Id n) {
   Statement s(db, "SELECT body FROM runs WHERE id=?");

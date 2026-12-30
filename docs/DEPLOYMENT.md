@@ -1,5 +1,9 @@
 # Deployment
 
+## Private Windows workstation
+
+See the [portable Windows package and build guide](WINDOWS.md). The Windows application serves the local UI on loopback, keeps its database in `%LOCALAPPDATA%\CheckIT` and supports the bundled comparisons. It never executes uploaded projects. Use the Linux controller for Docker imports.
+
 ## Private Linux workstation
 
 Use the tools in the [README](../README.md). From the repository root, run `bash scripts/build.sh`. On Ubuntu, the following command installs the supported Playwright browser and its system dependencies after the runner package is installed. The system package step may require administrator permissions.
@@ -20,7 +24,7 @@ For prebuilt binaries see [Linux package](DOWNLOAD.md).
 
 ## Public static site
 
-[The GitHub Pages demo](https://harsh02709.github.io/CheckIT/) opens a landing page with a real workspace screenshot. Choose **View live demo** to explore saved reports. **Watch walkthrough** on the landing page and **Watch tour** inside the demo play the same captioned recording. The static build copies both video formats from `reports/` and bundles the timestamped transcript from `reports/tour.json`. The browser requests the recording only after a click. Static builds load relative assets and hash routes under `/CheckIT/`. The trusted main workflow adds a verified Linux archive and checksum under `downloads/` after the smoke tests. The site serves the archive only as a file. No backend runs on Pages. Uploaded projects and local databases are never published.
+[The GitHub Pages demo](https://harsh02709.github.io/CheckIT/) opens a landing page with a real workspace screenshot. Choose **View live demo** to explore saved reports. **Watch walkthrough** on the landing page and **Watch tour** inside the demo play the same captioned recording. The static build copies both video formats from `reports/` and bundles the timestamped transcript from `reports/tour.json`. The browser requests the recording only after a click. Static builds load relative assets and hash routes under `/CheckIT/`. The trusted main workflow assembles the site only after both platforms pass. It checks the Windows and Linux downloads and their SHA-256 files under `downloads/` before uploading the Pages artifact. The site serves both packages as files. No backend runs on Pages. Uploaded projects and local databases are never published.
 
 ```sh
 npm ci --prefix runners

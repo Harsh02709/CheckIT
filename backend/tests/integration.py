@@ -29,9 +29,12 @@ class ControllerTest(unittest.TestCase):
             [EXE, "serve", "--state", self.state, "--port", str(self.port)], **options)
         self.addCleanup(self.stop)
         for _ in range(100):
+            if self.process.poll() is not None:
+                self.fail(f"Controller stopped on startup ({self.process.returncode})")
             try:
                 health = self.api("/health", code=expected)
                 if expected == 200:
+                    self.assertEqual(health["platform"], "windows" if os.name == "nt" else "linux")
                     self.assertFalse(health["imports"])
                     self.assertFalse(health["webImports"])
                 else:
@@ -190,7 +193,7 @@ class ControllerTest(unittest.TestCase):
         self.assertFalse(directory.exists())
         self.until(active, "PASS")
 
-    @unittest.skipIf(os.geteuid() == 0, "Root can remove files from a read-only directory")
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "Windows or root can remove files from a read-only directory")
     def test_queued_cancellation_cleanup_failure(self):
         self.start()
         self.running_performance()
@@ -225,7 +228,7 @@ class ControllerTest(unittest.TestCase):
         self.assertEqual(recovered["stages"][-1]["status"], "ERROR")
         self.assertNotIn("metrics", recovered)
 
-    @unittest.skipIf(os.geteuid() == 0, "Root can write to a read-only directory")
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "Windows or root can write to a read-only directory")
     def test_submission_and_fallback_write_failure(self):
         self.start()
         jobs = Path(self.state) / "jobs"

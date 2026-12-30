@@ -1,4 +1,5 @@
 #include "checkit.hpp"
+#include "paths.hpp"
 #include <ctime>
 #include <fstream>
 
@@ -7,7 +8,12 @@ namespace {
 std::string timestamp() {
   auto now = time(nullptr);
   std::tm tm{};
-  gmtime_r(&now, &tm);
+#ifdef _WIN32
+  if (gmtime_s(&tm, &now) != 0)
+#else
+  if (!gmtime_r(&now, &tm))
+#endif
+    throw std::runtime_error("Cannot read UTC clock");
   char buf[32];
   strftime(buf, sizeof buf, "%FT%TZ", &tm);
   return buf;
@@ -32,19 +38,24 @@ void adapter(const std::string &operation, const std::string &path = "") {
 }
 void cleanup(const fs::path &job) {
   if (fs::exists(job / "import"))
-    adapter("--cleanup", (job / "request.json").string());
+    adapter("--cleanup", utf8(job / "request.json"));
   fs::remove_all(job);
 }
 } // namespace
 Controller::Controller(fs::path dir, bool enable_imports, bool enable_web_imports)
     : state(fs::absolute(dir)), db(state) {
   auto jobs = state / "jobs";
-  if (fs::is_symlink(jobs))
-    throw std::runtime_error("Unsafe job directory");
+#ifdef _WIN32
+  reason = web_reason = "ZIP and GitHub imports require the Linux controller and Docker. See the Windows guide for WSL 2 setup.";
+  if (enable_imports || enable_web_imports)
+    throw std::runtime_error(reason);
+#endif
+  reject_link(jobs);
   fs::create_directories(jobs);
   for (auto &job : fs::directory_iterator(jobs)) {
-    const auto name = job.path().filename().string();
-    if (job.is_symlink() || !job.is_directory() ||
+    reject_link(job.path());
+    const auto name = utf8(job.path().filename());
+    if (!job.is_directory() ||
         name.find_first_not_of("0123456789") != std::string::npos)
       throw std::runtime_error("Unexpected entry in private jobs directory");
     // Only reclaim an interrupted job known to this store.
@@ -95,7 +106,12 @@ void Controller::require_worker() const {
 Json Controller::health() const {
   std::lock_guard lock(mutex);
   require_worker();
-  return {{"ok", true},            {"imports", imports},
+#ifdef _WIN32
+  constexpr auto platform = "windows";
+#else
+  constexpr auto platform = "linux";
+#endif
+  return {{"ok", true}, {"platform", platform}, {"imports", imports},
           {"importsReason", reason}, {"webImports", web_imports},
           {"webImportsReason", web_reason},
           {"workers", 1}, {"queueLimit", 4}, {"retention", 20}};
@@ -153,8 +169,8 @@ Json Controller::submit(Json req, const Upload &files) {
     if (req.at("scenario") == "zip") {
       write_file(dir / "baseline.zip", files.baseline);
       write_file(dir / "candidate.zip", files.candidate);
-      req["baselinePath"] = (dir / "baseline.zip").string();
-      req["candidatePath"] = (dir / "candidate.zip").string();
+      req["baselinePath"] = utf8(dir / "baseline.zip");
+      req["candidatePath"] = utf8(dir / "candidate.zip");
     }
     write_file(dir / "request.json", req.dump());
     queue.push_back(n);
@@ -217,7 +233,7 @@ void Controller::run(Json &job) {
   const Id n = job.at("id");
   auto dir = state / "jobs" / std::to_string(n);
   bool external = job.at("scenario") == "github" || job.at("scenario") == "zip";
-  auto path = (dir / "request.json").string();
+  auto path = utf8(dir / "request.json");
   Command command{{"node", "runners/run.mjs", path}};
   if (external) {
     write_file(dir / "import", "1");

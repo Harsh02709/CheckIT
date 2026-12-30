@@ -24,11 +24,15 @@ The ordinary suite checks that uploads are disabled by default. On trusted main 
 
 Run `python3 adapters/tests/docker_smoke.py` on a compatible Docker host with the pinned runtime image. For static sites, pull the pinned browser image and run `python3 adapters/tests/website_smoke.py`. These checks exercise real extraction, application startup and comparison. Execution fails closed when resource controls are unavailable. See [imports](IMPORTS.md).
 
+## Native Windows tests
+
+The Windows runner builds with MSVC and runs the C++ unit tests and HTTP integration suite. Two POSIX directory-permission checks run on Linux only. The Windows [package test](../scripts/test_windows_package.py) checks the checksum and revision, extracts to a path with spaces and non-ASCII characters and removes the development Node installation from PATH for the application tests. It runs the supplied Chromium installation command, checks both disabled import flags, the API control, website regression, browser traces, saved history and the packaged dashboard. On GitHub Actions it also starts the executable without arguments and checks the dashboard on its default port. The visual appearance of the Windows default browser still requires a manual check. See the [build guide](WINDOWS.md#build-from-source) to repeat this locally. WSL 2 is a separate configuration.
+
 ## Release coverage
 
 The end-to-end examples cover paired HTTP handlers, a TypeScript rental calculator with per-viewport execution coverage, two screen sizes, real screenshots and traces, failed assertions, advisory changes, axe findings, measured latency and error counts. The [recorded results](../reports/runs.json) include one passing control and one failing regression per application type.
 
-The supported local deployment is Linux. Local/private execution of additional projects is limited to reviewed, dependency-free Node APIs and static sites with prebuilt assets or a single TypeScript entry point. Arbitrary builds, hosted execution, server-rendered website imports, private GitHub authentication, external identity providers and persistent API credentials, arbitrary OpenAPI documents, image sources, remote execution and multi-user access are outside the verified scope. Every new execution profile needs its own positive control and regression test.
+Windows x64 and Linux support the bundled examples. Only Linux can run Docker imports. Local/private execution of additional projects is limited to reviewed, dependency-free Node APIs and static sites with prebuilt assets or a single TypeScript entry point. Arbitrary builds, hosted execution, server-rendered website imports, private GitHub authentication, external identity providers and persistent API credentials, arbitrary OpenAPI documents, image sources, remote execution and multi-user access are outside the verified scope. Every new execution profile needs its own positive control and regression test.
 
 ## Refresh public evidence
 

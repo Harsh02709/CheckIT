@@ -1,5 +1,6 @@
 import { CircleCheck, CircleX, CircleSlash, TriangleAlert, Clock3, Loader, MinusCircle, Globe2, Braces, ArrowUpRight, Download, ArrowRight } from 'lucide-react'
 import { guide, repo } from './data'
+import { Brand } from './identity'
 import Tour from './tour'
 
 const icons = {
@@ -13,9 +14,6 @@ export function Status({ status }) {
 export function Kind({ kind }) {
   const Icon = kind === 'web' ? Globe2 : Braces
   return <span className={'kind ' + kind}><Icon size={19}/></span>
-}
-export function Brand() {
-  return <a className="brand" href="#/"><img src="./mark.svg" alt="" width="30"/>CheckIT</a>
 }
 export function Alert({ children }) {
   if (!children) return null
@@ -41,10 +39,9 @@ export function Landing() {
         <div className="row">
           <a className="btn primary" href="#/overview">View live demo <ArrowRight/></a>
         </div>
-        <small>Explore recorded results here. Download the Linux app from the README to run your own tests.</small>
+        <small>Explore recorded results here. <a href={guide}>Download the Windows or Linux app from the README</a> to run your own tests.</small>
       </section>
       <Tour preview/>
     </main>
-    <footer>CheckIT — by Harsh Khatri</footer>
   </div>
 }

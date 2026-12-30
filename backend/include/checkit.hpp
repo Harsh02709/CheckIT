@@ -38,7 +38,12 @@ void log(const Json &event);
 // One Store per state directory. All access is serialized by the controller.
 class Store {
   sqlite3 *db = nullptr;
+#ifdef _WIN32
+  void *lock_handle = nullptr;
+#else
   int lock_fd = -1;
+#endif
+  void unlock();
   void exec(const char *);
 
 public:
@@ -94,5 +99,5 @@ public:
   Json list();
   Json wait(Id);
 };
-void serve(Controller &, int port);
+void serve(Controller &, int port, bool open_browser = false);
 } // namespace checkit
